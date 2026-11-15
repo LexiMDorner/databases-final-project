@@ -1,14 +1,12 @@
-START TRANSACTION;
+DROP PROCEDURE IF EXISTS CreateQuiz;
+DELIMITER //
+CREATE PROCEDURE CreateQuiz (
+    IN p_quiz_name VARCHAR(100)
+)
+BEGIN
+    INSERT INTO quiz (quiz_name)
+    VALUES (p_quiz_name);
 
-INSERT INTO
-    quiz (quiz_name)
-VALUES
-    --note just placeholders eventually will be parameters
-    ('quiz name');
-
-SELECT
-    MAX(quiz_id)
-FROM
-    quiz;
-
-COMMIT;
+    SELECT LAST_INSERT_ID() AS quiz_id;
+END //
+DELIMITER ;
