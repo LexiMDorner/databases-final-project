@@ -1,0 +1,29 @@
+async function postJson(path, payload) {
+    const response = await fetch(`/api${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    })
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The request could not be completed.')
+    }
+    return result
+}
+
+export function createQuiz(payload) {
+    return postJson('/teacher/createQuiz', payload)
+}
+
+export function assignQuiz(payload) {
+    return postJson('/teacher/assignQuiz', payload)
+}
+
+export async function getAllQuizzes() {
+    const response = await fetch('/api/teacher/getAllQuizzes')
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The quiz list could not be loaded.')
+    }
+    return Array.isArray(result?.quizzes) ? result.quizzes : []
+}

@@ -1,6 +1,6 @@
-DROP PROCEDURE IF EXISTS GetQuiz;
+DROP PROCEDURE IF EXISTS GetAllQuizzes;
 DELIMITER //
-CREATE PROCEDURE GetQuiz ()
+CREATE PROCEDURE GetAllQuizzes ()
 BEGIN
     SELECT
         quiz.quiz_id,

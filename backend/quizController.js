@@ -13,11 +13,10 @@ async function assignQuiz(req, res) {
         await conn.beginTransaction()
 
         groups = (await conn.query('CALL GetCourseGroups(?, ?)', [classId, section]))[0][0]
-        console.log(groups)
         for (const group of groups) {
-            console.log(group)
             await conn.query('CALL AssignQuiz(?, ?)', [group.group_id, quizId])
         }
+        conn.commit()
 
     } catch (err) {
         console.log(`error assigning quiz ${err}`)
@@ -43,4 +42,84 @@ async function assignQuiz(req, res) {
     return
 }
 
-module.exports = { assignQuiz }
+/*
+questions: [
+    {
+        questionText: ''
+        choices: [
+            answerText: ''
+            isCorrect: true | false
+        ]
+    }
+]
+*/
+async function createQuiz(req, res) {
+    const quizName = req.body.quizName
+    const questions = req.body.questions
+
+    let conn
+    let error
+    let quizId
+
+    try {
+        conn = await (await getPool()).getConnection()
+        await conn.beginTransaction()
+
+        quizId = (await conn.query('CALL CreateQuiz(?)', [quizName]))[0][0][0].quiz_id
+
+        for (const question of questions) {
+            const questionId = (await conn.query('CALL CreateQuestion(?, ?)', [quizId, question.questionText]))[0][0][0].question_id
+            for (const choice of question.choices) {
+                await conn.query('CALL CreateAnswerChoice(?, ?, ?)', [questionId, choice.answerText, choice.isCorrect])
+            }
+        }
+        conn.commit()
+
+    } catch (err) {
+        console.log(`error creating quiz ${err}`)
+        await conn.rollback()
+        error = true
+
+        res.status(500).json('Error assigning quiz')
+
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json({
+            quizId: quizId
+        })
+    }
+
+    return
+}
+
+async function getAllQuizzes(req, res) {
+    let conn
+    let error
+    let quizzes
+
+    try {
+        conn = await (await getPool()).getConnection()
+        quizzes = (await conn.query('CALL GetAllQuizzes()', []))[0][0]
+
+    } catch (err) {
+        console.log(`error creating quiz ${err}`)
+        error = true
+        res.status(500).json('Error assigning quiz')
+
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json({
+            quizzes
+        })
+    }
+
+    return
+}
+
+module.exports = { assignQuiz, createQuiz, getAllQuizzes }
