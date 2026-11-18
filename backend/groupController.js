@@ -14,7 +14,11 @@ async function getGroupsByTeacher(req, res) {
         const courses = (await conn.query('CALL GetTeacherCourses(?)', [teacherId]))[0][0]
         for (const course of courses) {
             const courseGroups = (await conn.query('CALL GetCourseGroups(?, ?)', [course.course_id, course.section]))[0][0]
-            groups.push(...courseGroups)
+            groups.push(...courseGroups.map(group => ({
+                ...group,
+                course_title: course.title,
+                section: course.section
+            })))
         }
 
     } catch (err) {
