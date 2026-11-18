@@ -27,3 +27,12 @@ export async function getAllQuizzes() {
     }
     return Array.isArray(result?.quizzes) ? result.quizzes : []
 }
+
+export async function getGroupsByTeacher(teacherId) {
+    const response = await fetch(`/api/teacher/${encodeURIComponent(teacherId)}/getGroups`)
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The teacher groups could not be loaded.')
+    }
+    return Array.isArray(result?.groups) ? result.groups : []
+}
