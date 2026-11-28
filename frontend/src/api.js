@@ -24,6 +24,19 @@ async function patchJson(path, payload) {
     return result
 }
 
+async function deleteJson(path, payload) {
+    const response = await fetch(`/api${path}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    })
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The request could not be completed.')
+    }
+    return result
+}
+
 export function createQuiz(payload) {
     return postJson('/teacher/createQuiz', payload)
 }
@@ -38,6 +51,22 @@ export function updateQuizQuestion(payload) {
 
 export function updateQuizAnswerChoice(payload) {
     return patchJson('/teacher/updateQuizAnswerChoice', payload)
+}
+
+export function updateQuizTitle(payload) {
+    return patchJson('/teacher/updateQuizTitle', payload)
+}
+
+export function addQuizQuestion(payload) {
+    return patchJson('/teacher/addQuizQuestion', payload)
+}
+
+export function deleteQuiz(payload) {
+    return deleteJson('/teacher/deleteQuiz', payload)
+}
+
+export function deleteQuizQuestion(payload) {
+    return deleteJson('/teacher/deleteQuizQuestion', payload)
 }
 
 export async function getAllQuizzes() {

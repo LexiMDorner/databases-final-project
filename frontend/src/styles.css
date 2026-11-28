@@ -649,9 +649,9 @@ td {
 .quiz-list-header,
 .quiz-row {
     display: grid;
-    grid-template-columns: minmax(220px, 1.5fr) minmax(160px, 1fr) 100px 170px;
+    grid-template-columns: minmax(220px, 1.5fr) minmax(160px, 1fr) 100px minmax(220px, auto);
     align-items: center;
-    gap: 15px;
+    gap: 12px;
 }
 
 .quiz-list-header {
@@ -673,9 +673,24 @@ td {
 }
 
 .row-action {
-    min-height: 31px;
-    padding: 0 10px;
-    font-size: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.quiz-row-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: nowrap;
+}
+
+.quiz-row-actions .row-action:last-child {
+    width: 31px;
+    min-width: 31px;
+    padding: 0;
+    justify-content: center;
 }
 
 .assignment-locked {

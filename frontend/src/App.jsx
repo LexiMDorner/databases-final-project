@@ -10,10 +10,11 @@ import {
     Pencil,
     Plus,
     Sparkles,
+    Trash2,
     Users,
     X
 } from 'lucide-react'
-import { assignQuiz, createQuiz, getAllQuizzes, getGroupsByTeacher, getQuizAssignments, getStudentsInGroup, updateQuizAnswerChoice, updateQuizQuestion } from './api.js'
+import { assignQuiz, createQuiz, deleteQuiz, deleteQuizQuestion, getAllQuizzes, getGroupsByTeacher, getQuizAssignments, getStudentsInGroup, addQuizQuestion, updateQuizAnswerChoice, updateQuizQuestion, updateQuizTitle } from './api.js'
 import { getClassAverages, getStudentScores } from './api.js'
 
 const teacherId = 1
@@ -106,6 +107,7 @@ function QuizEditor({ courses, quiz, onClose, onCreated, onUpdated, notify }) {
     })) || [emptyQuestion()])
     const [selectedCourses, setSelectedCourses] = useState([])
     const [saving, setSaving] = useState(false)
+    const [deletedQuestionIds, setDeletedQuestionIds] = useState([])
 
     function toggleCourse(key) {
         setSelectedCourses(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])
@@ -121,6 +123,14 @@ function QuizEditor({ courses, quiz, onClose, onCreated, onUpdated, notify }) {
             : question))
     }
 
+    function removeQuestion(questionIndex) {
+        const removed = questions[questionIndex]
+        if (removed.questionId != null) {
+            setDeletedQuestionIds(current => [...current, removed.questionId])
+        }
+        setQuestions(current => current.filter((_, index) => index !== questionIndex))
+    }
+
     async function submit(event) {
         event.preventDefault()
         if (questions.some(question => !question.questionText.trim() || question.choices.some(choice => !choice.trim()))) {
@@ -130,8 +140,40 @@ function QuizEditor({ courses, quiz, onClose, onCreated, onUpdated, notify }) {
         setSaving(true)
         if (quiz) {
             try {
+                const updatedTitle = title.trim()
+                const updatedQuestions = []
+                await updateQuizTitle({ quizId: quiz.quizId, quizName: updatedTitle })
+
+                for (const questionId of deletedQuestionIds) {
+                    await deleteQuizQuestion({ quizId: quiz.quizId, questionId })
+                }
+
                 for (const question of questions) {
+                    if (question.questionId == null) {
+                        const created = await addQuizQuestion({
+                            quizId: quiz.quizId,
+                            question: {
+                                questionText: question.questionText.trim(),
+                                choices: question.choices.map((answerText, index) => ({
+                                    answerText: answerText.trim(),
+                                    isCorrect: index === question.answerIndex
+                                }))
+                            }
+                        })
+                        updatedQuestions.push({
+                            questionId: created.questionId,
+                            questionText: question.questionText.trim(),
+                            choices: question.choices.map((answerText, index) => ({
+                                answerId: created.choiceIds[index],
+                                answerText: answerText.trim(),
+                                isCorrect: index === question.answerIndex
+                            }))
+                        })
+                        continue
+                    }
+
                     await updateQuizQuestion({ quizId: quiz.quizId, questionId: question.questionId, questionText: question.questionText.trim() })
+                    const updatedChoices = []
                     for (let index = 0; index < question.choices.length; index += 1) {
                         await updateQuizAnswerChoice({
                             answerId: question.choiceIds[index],
@@ -139,19 +181,22 @@ function QuizEditor({ courses, quiz, onClose, onCreated, onUpdated, notify }) {
                             answerText: question.choices[index].trim(),
                             isCorrect: index === question.answerIndex
                         })
+                        updatedChoices.push({
+                            answerId: question.choiceIds[index],
+                            answerText: question.choices[index].trim(),
+                            isCorrect: index === question.answerIndex
+                        })
                     }
+                    updatedQuestions.push({
+                        questionId: question.questionId,
+                        questionText: question.questionText.trim(),
+                        choices: updatedChoices
+                    })
                 }
                 onUpdated({
                     ...quiz,
-                    questions: questions.map(question => ({
-                        questionId: question.questionId,
-                        questionText: question.questionText.trim(),
-                        choices: question.choices.map((answerText, index) => ({
-                            answerId: question.choiceIds[index],
-                            answerText: answerText.trim(),
-                            isCorrect: index === question.answerIndex
-                        }))
-                    }))
+                    title: updatedTitle,
+                    questions: updatedQuestions
                 })
                 notify('Quiz updated.')
             } catch (error) {
@@ -194,7 +239,7 @@ function QuizEditor({ courses, quiz, onClose, onCreated, onUpdated, notify }) {
     return <Modal title={quiz ? 'Edit quiz' : 'Create a quiz'} subtitle={quiz ? `Update questions and answer choices for “${quiz.title}”.` : 'Write the questions, then choose which class sections receive it.'} onClose={onClose}>
         <form onSubmit={submit}>
             <label className="field-label" htmlFor="quiz-title">Quiz title</label>
-            <input className="text-input" id="quiz-title" value={title} onChange={event => setTitle(event.target.value)} maxLength={100} required readOnly={Boolean(quiz)} placeholder="e.g. Cell structure check-in" />
+            <input className="text-input" id="quiz-title" value={title} onChange={event => setTitle(event.target.value)} maxLength={100} required placeholder="e.g. Cell structure check-in" />
             <div className="editor-section-heading"><div><h3>Questions</h3><p>Select the correct answer for each question.</p></div><span>{questions.length} {quiz ? 'total' : 'added'}</span></div>
             <div className="question-editor-list">
                 {questions.map((question, questionIndex) => <fieldset className="question-editor" key={questionIndex}>
@@ -208,10 +253,11 @@ function QuizEditor({ courses, quiz, onClose, onCreated, onUpdated, notify }) {
                         <input className="text-input" value={choice} maxLength={300} required onChange={event => updateChoice(questionIndex, choiceIndex, event.target.value)} placeholder={`Answer ${choiceIndex + 1}`} />
                     </label>)}
                     {!quiz && questions.length > 1 && <button className="text-button remove-question" type="button" onClick={() => setQuestions(current => current.filter((_, index) => index !== questionIndex))}>Remove question</button>}
+                    {quiz && questions.length > 1 && <button className="text-button remove-question" type="button" onClick={() => removeQuestion(questionIndex)} aria-label={`Remove question ${questionIndex + 1}`} title="Remove question"><Trash2 size={13} /></button>}
                 </fieldset>)}
             </div>
-            {!quiz && <>
-                <Button type="button" onClick={() => setQuestions(current => [...current, emptyQuestion()])}><Plus size={15} /> Add question</Button>
+            <Button type="button" onClick={() => setQuestions(current => [...current, emptyQuestion()])}><Plus size={15} /> Add question</Button>
+            {quiz ? null : <>
                 <div className="editor-section-heading"><div><h3>Assign to sections</h3><p>Leave blank to save this quiz as a draft.</p></div></div>
                 <CourseChoices courses={courses} selected={selectedCourses} onChange={toggleCourse} />
             </>}
@@ -475,6 +521,18 @@ function App() {
         setModal(null)
     }
 
+    async function handleDeleteQuiz(quizId) {
+        if (!window.confirm('Delete this quiz and all of its questions?')) return
+        try {
+            await deleteQuiz({ quizId })
+            setQuizzes(current => current.filter(quiz => quiz.quizId !== quizId))
+            setModal(null)
+            notify('Quiz deleted.')
+        } catch (error) {
+            notify(error.message)
+        }
+    }
+
     const isStudent = role === 'student'
     const navigation = isStudent ? [{ id: 'student-home', label: 'My quizzes', icon: BookOpen }] : teacherNavigation
 
@@ -505,7 +563,7 @@ function App() {
             <main className="main" key={`${role}-${view}`}>
                 {!isStudent && view === 'overview' && <TeacherOverview quizzes={quizzes} quizLoading={quizLoading} quizLoadError={quizLoadError} groups={groups} groupLoading={groupLoading} groupLoadError={groupLoadError} onCreate={() => setModal({ type: 'create' })} onNavigate={setView} />}
                 {!isStudent && view === 'groups' && <GroupsView groups={groups} loading={groupLoading} error={groupLoadError} />}
-                {!isStudent && view === 'quizzes' && <QuizzesView quizzes={quizzes} quizLoading={quizLoading} quizLoadError={quizLoadError} onCreate={() => setModal({ type: 'create' })} onEdit={quiz => setModal({ type: 'edit', quiz })} onAssign={quiz => setModal({ type: 'assign', quiz })} onView={quiz => setModal({ type: 'view', quiz })} />}
+                {!isStudent && view === 'quizzes' && <QuizzesView quizzes={quizzes} quizLoading={quizLoading} quizLoadError={quizLoadError} onCreate={() => setModal({ type: 'create' })} onEdit={quiz => setModal({ type: 'edit', quiz })} onAssign={quiz => setModal({ type: 'assign', quiz })} onView={quiz => setModal({ type: 'view', quiz })} onDelete={handleDeleteQuiz} />}
                 {!isStudent && view === 'scores' && <ScoresView groups={groups} studentScores={studentScores} classAverages={classAverages} loading={scoreLoading} error={scoreError} />}
                 {isStudent && view === 'student-home' && <StudentHome completed={completed} onStart={startQuiz} />}
                 {isStudent && view === 'taking-quiz' && (completed
@@ -590,7 +648,7 @@ function GroupsView({ groups, loading, error }) {
     </div>
 }
 
-function QuizzesView({ quizzes, quizLoading, quizLoadError, onCreate, onEdit, onAssign, onView }) {
+function QuizzesView({ quizzes, quizLoading, quizLoadError, onCreate, onEdit, onAssign, onView, onDelete }) {
     return <div className="content-wrap">
         <PageHeading eyebrow="Quiz library" title="Quizzes" description="Create multiple-choice quizzes and assign them to one or more course sections." action={<Button variant="primary" onClick={onCreate}><Plus size={16} /> Create quiz</Button>} />
         <div className="quiz-list">
@@ -606,6 +664,7 @@ function QuizzesView({ quizzes, quizLoading, quizLoadError, onCreate, onEdit, on
                     <Button className="row-action" onClick={() => onEdit(quiz)}><Pencil size={13} /> Edit</Button>
                     <Button className="row-action" onClick={() => onView(quiz)}>View</Button>
                     <Button className="row-action" onClick={() => onAssign(quiz)}>Assign</Button>
+                    <Button className="row-action" onClick={() => onDelete(quiz.quizId)} aria-label={`Delete ${quiz.title}`} title="Delete quiz"><Trash2 size={13} /></Button>
                 </div>
             </div>)}
             {quizLoading && <div className="empty-row">Loading quizzes…</div>}

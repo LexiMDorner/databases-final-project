@@ -29,3 +29,16 @@ BEGIN
     AND answer.answer_id = p_answer_id;
 END //
 DELIMITER ;
+
+DROP PROCEDURE IF EXISTS UpdateQuizTitle;
+DELIMITER //
+CREATE PROCEDURE UpdateQuizTitle (
+    IN p_quiz_id INT,
+    IN p_quiz_name VARCHAR(100)
+)
+BEGIN
+    UPDATE quiz
+    SET quiz_name = p_quiz_name
+    WHERE quiz.quiz_id = p_quiz_id;
+END //
+DELIMITER ;

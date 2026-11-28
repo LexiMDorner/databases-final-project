@@ -161,7 +161,6 @@ async function updateQuizQuestion(req, res) {
     try {
         conn = await (await getPool()).getConnection()
         results = (await conn.query('CALL UpdateQuizQuestion(?, ?, ?)', [quizId, questionId, questionText]))[0]
-        console.log(results)
         if (results.affectedRows == 0) {
             throw Error('Unable to update quiz question')
         }
@@ -197,7 +196,6 @@ async function updateQuizAnswerChoice(req, res) {
     try {
         conn = await (await getPool()).getConnection()
         results = (await conn.query('CALL UpdateQuizAnswerChoice(?, ?, ?, ?)', [answerId, questionId, answerText, isCorrect]))[0]
-        console.log(results)
         if (results.affectedRows == 0) {
             throw Error('Unable to update quiz answer')
         }
@@ -219,4 +217,130 @@ async function updateQuizAnswerChoice(req, res) {
     return
 }
 
-module.exports = { assignQuiz, createQuiz, getAllQuizzes, getQuizAssignment, updateQuizQuestion, updateQuizAnswerChoice }
+async function updateQuizTitle(req, res) {
+    let conn
+    let error
+    let quizId = req.body.quizId
+    let quizName = req.body.quizName
+
+
+    try {
+        conn = await (await getPool()).getConnection()
+        results = (await conn.query('CALL UpdateQuizTitle(?, ?)', [quizId, quizName]))[0]
+        if (results.affectedRows == 0) {
+            throw Error('Unable to update quiz title')
+        }
+
+
+    } catch (err) {
+        console.log(`error updating quiz title ${err}`)
+        error = true
+        res.status(500).json('Error updating quiz title')
+
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json('success')
+    }
+
+    return
+}
+
+async function addQuizQuestion(req, res) {
+    const quizId = req.body.quizId
+    const question = req.body.question
+
+    let conn
+    let error
+    let questionId
+    let choiceIds
+
+    try {
+        conn = await (await getPool()).getConnection()
+        await conn.beginTransaction()
+
+        questionId = (await conn.query('CALL CreateQuestion(?, ?)', [quizId, question.questionText]))[0][0][0].question_id
+        choiceIds = []
+        for (const choice of question.choices) {
+            const answerId = (await conn.query('CALL CreateAnswerChoice(?, ?, ?)', [questionId, choice.answerText, choice.isCorrect]))[0][0][0].answer_id
+            choiceIds.push(answerId)
+        }
+
+        await conn.commit()
+
+    } catch (err) {
+        console.log(`error creating quiz ${err}`)
+        await conn.rollback()
+        error = true
+        res.status(500).json('Error creating quiz')
+
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json({
+            quizId,
+            questionId,
+            choiceIds
+        })
+    }
+
+    return
+}
+
+async function deleteQuizQuestion(req, res) {
+    let conn
+    let error
+    let quizId = req.body.quizId
+    let questionId = req.body.questionId
+
+
+    try {
+        conn = await (await getPool()).getConnection()
+        results = (await conn.query('CALL DeleteQuizQuestion(?, ?)', [quizId, questionId]))
+    } catch (err) {
+        console.log(`Error deleting quiz question ${err}`)
+        error = true
+        res.status(500).json('Error deleting quiz question')
+
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json('success')
+    }
+
+    return
+}
+
+async function deleteQuiz(req, res) {
+    let conn
+    let error
+    let quizId = req.body.quizId
+
+
+    try {
+        conn = await (await getPool()).getConnection()
+        results = (await conn.query('CALL DeleteQuiz(?)', [quizId]))[0]
+
+    } catch (err) {
+        console.log(`Error deleting quiz ${err}`)
+        error = true
+        res.status(500).json('Error deleting quiz')
+
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json('success')
+    }
+
+    return
+}
+
+module.exports = { assignQuiz, createQuiz, getAllQuizzes, getQuizAssignment, updateQuizQuestion, updateQuizAnswerChoice, updateQuizTitle, addQuizQuestion, deleteQuizQuestion, deleteQuiz }
