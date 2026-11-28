@@ -15,7 +15,7 @@ import {
     X
 } from 'lucide-react'
 import { assignQuiz, createQuiz, deleteQuiz, deleteQuizQuestion, getAllQuizzes, getGroupsByTeacher, getQuizAssignments, getStudentsInGroup, addQuizQuestion, updateQuizAnswerChoice, updateQuizQuestion, updateQuizTitle } from './api.js'
-import { getClassAverages, getStudentScores } from './api.js'
+import { getClassAverages, getStudentAverageScores, getStudentScores } from './api.js'
 
 const teacherId = 1
 
@@ -340,6 +340,7 @@ function App() {
     const [groupLoading, setGroupLoading] = useState(true)
     const [groupLoadError, setGroupLoadError] = useState('')
     const [studentScores, setStudentScores] = useState([])
+    const [studentAverageScores, setStudentAverageScores] = useState([])
     const [classAverages, setClassAverages] = useState([])
     const [scoreLoading, setScoreLoading] = useState(true)
     const [scoreError, setScoreError] = useState('')
@@ -448,11 +449,12 @@ function App() {
     useEffect(() => {
         let active = true
 
-        Promise.all([getStudentScores(), getClassAverages()])
-            .then(([students, averages]) => {
+        Promise.all([getStudentScores(), getClassAverages(), getStudentAverageScores()])
+            .then(([students, averages, studentAverages]) => {
                 if (!active) return
                 setStudentScores(students)
                 setClassAverages(averages)
+                setStudentAverageScores(studentAverages)
             })
             .catch(error => {
                 if (active) setScoreError(error.message)
@@ -564,7 +566,7 @@ function App() {
                 {!isStudent && view === 'overview' && <TeacherOverview quizzes={quizzes} quizLoading={quizLoading} quizLoadError={quizLoadError} groups={groups} groupLoading={groupLoading} groupLoadError={groupLoadError} onCreate={() => setModal({ type: 'create' })} onNavigate={setView} />}
                 {!isStudent && view === 'groups' && <GroupsView groups={groups} loading={groupLoading} error={groupLoadError} />}
                 {!isStudent && view === 'quizzes' && <QuizzesView quizzes={quizzes} quizLoading={quizLoading} quizLoadError={quizLoadError} onCreate={() => setModal({ type: 'create' })} onEdit={quiz => setModal({ type: 'edit', quiz })} onAssign={quiz => setModal({ type: 'assign', quiz })} onView={quiz => setModal({ type: 'view', quiz })} onDelete={handleDeleteQuiz} />}
-                {!isStudent && view === 'scores' && <ScoresView groups={groups} studentScores={studentScores} classAverages={classAverages} loading={scoreLoading} error={scoreError} />}
+                {!isStudent && view === 'scores' && <ScoresView groups={groups} studentScores={studentScores} studentAverageScores={studentAverageScores} classAverages={classAverages} loading={scoreLoading} error={scoreError} />}
                 {isStudent && view === 'student-home' && <StudentHome completed={completed} onStart={startQuiz} />}
                 {isStudent && view === 'taking-quiz' && (completed
                     ? <ResultView score={score} onBack={() => setView('student-home')} />
@@ -701,7 +703,7 @@ function Status({ children }) {
     return <span className={`status ${children === 'Draft' ? 'draft' : ''}`}><span />{children}</span>
 }
 
-function ScoresView({ groups, classAverages, studentScores, loading, error }) {
+function ScoresView({ groups, classAverages, studentScores, studentAverageScores, loading, error }) {
     const [selectedGroupName, setSelectedGroupName] = useState('')
 
     const completedScores = studentScores.filter(score => score.score !== null && score.score !== undefined)
@@ -728,10 +730,16 @@ function ScoresView({ groups, classAverages, studentScores, loading, error }) {
                 return <section className="score-detail-section" key={quizName}>
                     <SectionTitle title={quizName} description={classAverage ? `Class average: ${Number(classAverage.class_average).toFixed(2)}` : 'Class average unavailable'} />
                     <div className="score-table">
-                        <div className="score-header score-detail-header"><span>Student</span><span>Score</span></div>
+                        <div className="score-header score-detail-header"><span>Student</span><span>Quiz score</span><span>All-quizzes average</span></div>
                         {scoresForQuiz.map((score, index) => <div className="score-row score-detail-row" key={`${score.student_name}-${index}`}>
                             <span><strong>{score.student_name}</strong></span>
                             <span><strong>{score.score}</strong></span>
+                            <span><strong>{(() => {
+                                const average = studentAverageScores.find(item =>
+                                    item.student_name === score.student_name
+                                )?.average_score
+                                return average === null || average === undefined ? '—' : Number(average).toFixed(2)
+                            })()}</strong></span>
                         </div>)}
                     </div>
                 </section>

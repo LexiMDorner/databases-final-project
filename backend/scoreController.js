@@ -50,4 +50,29 @@ async function getAvgScore(req, res) {
     return
 }
 
-module.exports = { getStudentScores, getAvgScore }
+async function getStudentAverageScore(req, res) {
+    let conn
+    let error
+    let scores
+
+    try {
+        conn = await (await getPool()).getConnection()
+        scores = (await conn.query('CALL GetStudentAverageScore()', []))[0][0]
+    } catch (err) {
+        console.log(`error getting averages ${err}`)
+        error = true
+        res.status(500).json('Error getting averages')
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json({
+            scores
+        })
+    }
+
+    return
+}
+
+module.exports = { getStudentScores, getAvgScore, getStudentAverageScore }

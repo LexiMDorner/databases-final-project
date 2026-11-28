@@ -1675,7 +1675,21 @@ textarea.text-input {
 
 .score-detail-header,
 .score-detail-row {
-    grid-template-columns: minmax(180px, 2fr) 1fr;
+    grid-template-columns: minmax(180px, 2fr) 1fr 1.3fr;
+}
+
+@media (max-width: 700px) {
+
+    .score-detail-header,
+    .score-detail-row {
+        grid-template-columns: minmax(100px, 1.2fr) minmax(58px, 0.7fr) minmax(90px, 1fr);
+        gap: 6px;
+    }
+
+    .score-detail-header> :nth-child(3),
+    .score-detail-row> :nth-child(3) {
+        display: block;
+    }
 }
 
 .score-group-line {

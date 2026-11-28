@@ -114,6 +114,15 @@ export async function getClassAverages() {
     return Array.isArray(result?.scores) ? result.scores : []
 }
 
+export async function getStudentAverageScores() {
+    const response = await fetch('/api/teacher/getStudentAverageScore')
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The student averages could not be loaded.')
+    }
+    return Array.isArray(result?.scores) ? result.scores : []
+}
+
 export async function getQuizAssignments(quizId) {
     const response = await fetch(`/api/teacher/quizAssignments/${encodeURIComponent(quizId)}`)
     const result = await response.json().catch(() => null)
