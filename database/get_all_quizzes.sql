@@ -7,6 +7,7 @@ BEGIN
         quiz.quiz_name,
         q.question_id,
         q.question_text,
+        a.answer_id,
         a.answer_text,
         a.isCorrect
     FROM

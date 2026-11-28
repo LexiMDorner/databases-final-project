@@ -609,6 +609,19 @@ td {
     font-size: 9px;
 }
 
+.group-students {
+    display: block;
+    margin-top: 5px;
+    color: #56635d;
+    font-size: 10px;
+    line-height: 1.45;
+    white-space: normal;
+}
+
+.group-students.error {
+    color: var(--coral);
+}
+
 .subtle-arrow {
     flex: 0 0 auto;
     color: #a6b0a9;
@@ -636,7 +649,7 @@ td {
 .quiz-list-header,
 .quiz-row {
     display: grid;
-    grid-template-columns: minmax(220px, 1.5fr) minmax(160px, 1fr) 100px 100px;
+    grid-template-columns: minmax(220px, 1.5fr) minmax(160px, 1fr) 100px 170px;
     align-items: center;
     gap: 15px;
 }
@@ -1466,6 +1479,11 @@ textarea.text-input {
         justify-self: start;
     }
 
+    .quiz-row-actions {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+    }
+
     .row-action,
     .assignment-locked {
         justify-self: end;
@@ -1564,6 +1582,12 @@ textarea.text-input {
     gap: 6px;
 }
 
+.row-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
 .quiz-details-list {
     display: grid;
     gap: 12px;
@@ -1623,4 +1647,32 @@ textarea.text-input {
 .quiz-detail-choice.correct-choice {
     border-color: #bccca3;
     background: #f4f7ed;
+}
+
+.score-overview-header,
+.score-overview-row {
+    grid-template-columns: minmax(220px, 2fr) 1fr 1fr;
+}
+
+.score-detail-section {
+    margin-top: 24px;
+}
+
+.score-detail-header,
+.score-detail-row {
+    grid-template-columns: minmax(180px, 2fr) 1fr;
+}
+
+.score-group-line {
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+    font-family: inherit;
+    cursor: pointer;
+    text-align: left;
+}
+
+.score-group-line:hover {
+    background: rgba(58, 96, 74, 0.04);
 }

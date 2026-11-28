@@ -79,8 +79,7 @@ async function createQuiz(req, res) {
         console.log(`error creating quiz ${err}`)
         await conn.rollback()
         error = true
-
-        res.status(500).json('Error assigning quiz')
+        res.status(500).json('Error creating quiz')
 
     } finally {
         conn.release()
@@ -105,9 +104,9 @@ async function getAllQuizzes(req, res) {
         quizzes = (await conn.query('CALL GetAllQuizzes()', []))[0][0]
 
     } catch (err) {
-        console.log(`error creating quiz ${err}`)
+        console.log(`error getting quiz ${err}`)
         error = true
-        res.status(500).json('Error assigning quiz')
+        res.status(500).json('Error getting quizzes')
 
     } finally {
         conn.release()
@@ -122,4 +121,102 @@ async function getAllQuizzes(req, res) {
     return
 }
 
-module.exports = { assignQuiz, createQuiz, getAllQuizzes }
+async function getQuizAssignment(req, res) {
+    let conn
+    let error
+    let quizId = req.params.quiz_id
+    let sections
+
+
+    try {
+        conn = await (await getPool()).getConnection()
+        sections = (await conn.query('CALL GetQuizAssignments(?)', [quizId]))[0][0]
+
+    } catch (err) {
+        console.log(`error getting quiz assignments ${err}`)
+        error = true
+        res.status(500).json('Error getting quiz assignments')
+
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json({
+            sections
+        })
+    }
+
+    return
+}
+
+async function updateQuizQuestion(req, res) {
+    let conn
+    let error
+    let quizId = req.body.quizId
+    let questionId = req.body.questionId
+    let questionText = req.body.questionText
+
+
+    try {
+        conn = await (await getPool()).getConnection()
+        results = (await conn.query('CALL UpdateQuizQuestion(?, ?, ?)', [quizId, questionId, questionText]))[0]
+        console.log(results)
+        if (results.affectedRows == 0) {
+            throw Error('Unable to update quiz question')
+        }
+
+    } catch (err) {
+        console.log(`Error updating quiz question ${err}`)
+        error = true
+        res.status(500).json('Error updating quiz question')
+
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json('success')
+    }
+
+    return
+}
+
+async function updateQuizAnswerChoice(req, res) {
+    let conn
+    let error
+    let answerId = req.body.answerId
+    let questionId = req.body.questionId
+    let answerText = req.body.answerText
+    let isCorrect = req.body.isCorrect
+
+    console.log(answerId)
+    console.log(questionId)
+
+
+    try {
+        conn = await (await getPool()).getConnection()
+        results = (await conn.query('CALL UpdateQuizAnswerChoice(?, ?, ?, ?)', [answerId, questionId, answerText, isCorrect]))[0]
+        console.log(results)
+        if (results.affectedRows == 0) {
+            throw Error('Unable to update quiz answer')
+        }
+
+
+    } catch (err) {
+        console.log(`error updating quiz answer ${err}`)
+        error = true
+        res.status(500).json('Error updaint quiz answer')
+
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json('success')
+    }
+
+    return
+}
+
+module.exports = { assignQuiz, createQuiz, getAllQuizzes, getQuizAssignment, updateQuizQuestion, updateQuizAnswerChoice }

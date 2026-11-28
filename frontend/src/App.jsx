@@ -5,45 +5,18 @@ import {
     Check,
     ChartNoAxesColumnIncreasing,
     CircleHelp,
-    Clock3,
     FileQuestion,
     LayoutDashboard,
+    Pencil,
     Plus,
     Sparkles,
     Users,
     X
 } from 'lucide-react'
-import { assignQuiz, createQuiz, getAllQuizzes, getGroupsByTeacher } from './api.js'
+import { assignQuiz, createQuiz, getAllQuizzes, getGroupsByTeacher, getQuizAssignments, getStudentsInGroup, updateQuizAnswerChoice, updateQuizQuestion } from './api.js'
+import { getClassAverages, getStudentScores } from './api.js'
 
 const teacherId = 1
-
-const courseFixtures = [
-    { courseId: 1, section: 1, name: 'Introduction to Biology · Section 1', shortName: 'Biology · Section 1' },
-    { courseId: 1, section: 2, name: 'Introduction to Biology · Section 2', shortName: 'Biology · Section 2' },
-    { courseId: 2, section: 1, name: 'World History · Section 1', shortName: 'History · Section 1' },
-    { courseId: 3, section: 1, name: 'Computer Science Fundamentals · Section 1', shortName: 'Computer Science · Section 1' }
-]
-
-const demoQuestions = [
-    {
-        prompt: 'Which structure is the primary site of cellular respiration?',
-        choices: ['Ribosome', 'Mitochondrion', 'Golgi apparatus', 'Lysosome'],
-        answer: 1,
-        hint: 'Think of the organelle often called the cell’s power source.'
-    },
-    {
-        prompt: 'Which molecule carries genetic instructions in most living cells?',
-        choices: ['ATP', 'Glucose', 'DNA', 'Chlorophyll'],
-        answer: 2,
-        hint: 'Its double-helix structure stores inherited information.'
-    },
-    {
-        prompt: 'What is the main function of a cell membrane?',
-        choices: ['Produce proteins', 'Control what enters and leaves', 'Store genetic material', 'Release energy from food'],
-        answer: 1,
-        hint: 'This flexible boundary is selectively permeable.'
-    }
-]
 
 const teacherNavigation = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -73,7 +46,7 @@ function normalizeQuizzes(rows) {
             question = { questionId: row.question_id, questionText: row.question_text, choices: [] }
             quiz.questions.push(question)
         }
-        question.choices.push({ answerText: row.answer_text, isCorrect: Boolean(row.isCorrect) })
+        question.choices.push({ answerId: row.answer_id, answerText: row.answer_text, isCorrect: Boolean(row.isCorrect) })
     }
 
     return [...quizzesById.values()]
@@ -119,12 +92,18 @@ function CourseChoices({ courses, selected, onChange }) {
 }
 
 function emptyQuestion() {
-    return { questionText: '', answerIndex: 0, choices: ['', '', '', ''] }
+    return { questionId: null, questionText: '', answerIndex: 0, choices: ['', '', '', ''], choiceIds: [] }
 }
 
-function QuizEditor({ courses, onClose, onCreated, notify }) {
-    const [title, setTitle] = useState('')
-    const [questions, setQuestions] = useState([emptyQuestion()])
+function QuizEditor({ courses, quiz, onClose, onCreated, onUpdated, notify }) {
+    const [title, setTitle] = useState(quiz?.title || '')
+    const [questions, setQuestions] = useState(quiz?.questions.map(question => ({
+        questionId: question.questionId,
+        questionText: question.questionText,
+        answerIndex: Math.max(0, question.choices.findIndex(choice => choice.isCorrect)),
+        choices: question.choices.map(choice => choice.answerText),
+        choiceIds: question.choices.map(choice => choice.answerId)
+    })) || [emptyQuestion()])
     const [selectedCourses, setSelectedCourses] = useState([])
     const [saving, setSaving] = useState(false)
 
@@ -145,10 +124,42 @@ function QuizEditor({ courses, onClose, onCreated, notify }) {
     async function submit(event) {
         event.preventDefault()
         if (questions.some(question => !question.questionText.trim() || question.choices.some(choice => !choice.trim()))) {
-            notify('Add a question and all four answer choices before creating the quiz.')
+            notify('Add a question and complete every answer choice before saving.')
             return
         }
         setSaving(true)
+        if (quiz) {
+            try {
+                for (const question of questions) {
+                    await updateQuizQuestion({ quizId: quiz.quizId, questionId: question.questionId, questionText: question.questionText.trim() })
+                    for (let index = 0; index < question.choices.length; index += 1) {
+                        await updateQuizAnswerChoice({
+                            answerId: question.choiceIds[index],
+                            questionId: question.questionId,
+                            answerText: question.choices[index].trim(),
+                            isCorrect: index === question.answerIndex
+                        })
+                    }
+                }
+                onUpdated({
+                    ...quiz,
+                    questions: questions.map(question => ({
+                        questionId: question.questionId,
+                        questionText: question.questionText.trim(),
+                        choices: question.choices.map((answerText, index) => ({
+                            answerId: question.choiceIds[index],
+                            answerText: answerText.trim(),
+                            isCorrect: index === question.answerIndex
+                        }))
+                    }))
+                })
+                notify('Quiz updated.')
+            } catch (error) {
+                notify(error.message)
+                setSaving(false)
+            }
+            return
+        }
         let createdQuiz
         try {
             const payload = {
@@ -180,11 +191,11 @@ function QuizEditor({ courses, onClose, onCreated, notify }) {
         }
     }
 
-    return <Modal title="Create a quiz" subtitle="Write the questions, then choose which class sections receive it." onClose={onClose}>
+    return <Modal title={quiz ? 'Edit quiz' : 'Create a quiz'} subtitle={quiz ? `Update questions and answer choices for “${quiz.title}”.` : 'Write the questions, then choose which class sections receive it.'} onClose={onClose}>
         <form onSubmit={submit}>
             <label className="field-label" htmlFor="quiz-title">Quiz title</label>
-            <input className="text-input" id="quiz-title" value={title} onChange={event => setTitle(event.target.value)} maxLength={100} required placeholder="e.g. Cell structure check-in" />
-            <div className="editor-section-heading"><div><h3>Questions</h3><p>Select the correct answer for each question.</p></div><span>{questions.length} added</span></div>
+            <input className="text-input" id="quiz-title" value={title} onChange={event => setTitle(event.target.value)} maxLength={100} required readOnly={Boolean(quiz)} placeholder="e.g. Cell structure check-in" />
+            <div className="editor-section-heading"><div><h3>Questions</h3><p>Select the correct answer for each question.</p></div><span>{questions.length} {quiz ? 'total' : 'added'}</span></div>
             <div className="question-editor-list">
                 {questions.map((question, questionIndex) => <fieldset className="question-editor" key={questionIndex}>
                     <legend>Question {questionIndex + 1}</legend>
@@ -196,20 +207,41 @@ function QuizEditor({ courses, onClose, onCreated, notify }) {
                         <span>{String.fromCharCode(65 + choiceIndex)}</span>
                         <input className="text-input" value={choice} maxLength={300} required onChange={event => updateChoice(questionIndex, choiceIndex, event.target.value)} placeholder={`Answer ${choiceIndex + 1}`} />
                     </label>)}
-                    {questions.length > 1 && <button className="text-button remove-question" type="button" onClick={() => setQuestions(current => current.filter((_, index) => index !== questionIndex))}>Remove question</button>}
+                    {!quiz && questions.length > 1 && <button className="text-button remove-question" type="button" onClick={() => setQuestions(current => current.filter((_, index) => index !== questionIndex))}>Remove question</button>}
                 </fieldset>)}
             </div>
-            <Button type="button" onClick={() => setQuestions(current => [...current, emptyQuestion()])}><Plus size={15} /> Add question</Button>
-            <div className="editor-section-heading"><div><h3>Assign to sections</h3><p>Leave blank to save this quiz as a draft.</p></div></div>
-            <CourseChoices courses={courses} selected={selectedCourses} onChange={toggleCourse} />
-            <div className="modal-actions"><Button type="button" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={saving}>{saving ? 'Creating…' : 'Create quiz'}</Button></div>
+            {!quiz && <>
+                <Button type="button" onClick={() => setQuestions(current => [...current, emptyQuestion()])}><Plus size={15} /> Add question</Button>
+                <div className="editor-section-heading"><div><h3>Assign to sections</h3><p>Leave blank to save this quiz as a draft.</p></div></div>
+                <CourseChoices courses={courses} selected={selectedCourses} onChange={toggleCourse} />
+            </>}
+            <div className="modal-actions"><Button type="button" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={saving}>{saving ? 'Saving…' : quiz ? 'Save changes' : 'Create quiz'}</Button></div>
         </form>
     </Modal>
 }
 
-function AssignmentEditor({ quiz, courses, onClose, onAssign, notify }) {
+function AssignmentEditor({ quiz, courses, loading, error, onClose, onAssign, notify }) {
     const [selected, setSelected] = useState([])
     const [saving, setSaving] = useState(false)
+    const [assignmentsLoading, setAssignmentsLoading] = useState(true)
+    const [assignmentLoadError, setAssignmentLoadError] = useState('')
+
+    useEffect(() => {
+        let active = true
+        getQuizAssignments(quiz.quizId)
+            .then(assignments => {
+                if (!active) return
+                setSelected([...new Set(assignments.map(assignment => `${assignment.course_id}:${assignment.section}`))])
+            })
+            .catch(error => {
+                if (active) setAssignmentLoadError(error.message)
+            })
+            .finally(() => {
+                if (active) setAssignmentsLoading(false)
+            })
+
+        return () => { active = false }
+    }, [quiz.quizId])
 
     function toggleCourse(key) {
         setSelected(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])
@@ -240,8 +272,13 @@ function AssignmentEditor({ quiz, courses, onClose, onAssign, notify }) {
     return <Modal title="Assign quiz" subtitle={`Choose the class sections that should receive “${quiz.title}”.`} onClose={onClose}>
         <form onSubmit={submit}>
             <p className="todo-hint">Each assignment sends the quiz to every group in that course section.</p>
-            <CourseChoices courses={courses} selected={selected} onChange={toggleCourse} />
-            <div className="modal-actions"><Button type="button" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={saving}>{saving ? 'Assigning…' : 'Assign quiz'}</Button></div>
+            {loading && <p className="empty-row">Loading your class sections…</p>}
+            {!loading && error && <p className="empty-row" role="alert">{error}</p>}
+            {assignmentLoadError && <p className="empty-row" role="alert">{assignmentLoadError}</p>}
+            {!loading && !error && assignmentsLoading && <p className="empty-row">Loading existing assignments…</p>}
+            {!loading && !error && !courses.length && <p className="empty-row">No class sections are available to assign.</p>}
+            {!loading && !error && !assignmentsLoading && !assignmentLoadError && Boolean(courses.length) && <CourseChoices courses={courses} selected={selected} onChange={toggleCourse} />}
+            <div className="modal-actions"><Button type="button" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={saving || loading || Boolean(error) || assignmentsLoading || Boolean(assignmentLoadError) || !courses.length}>{saving ? 'Assigning…' : 'Assign quiz'}</Button></div>
         </form>
     </Modal>
 }
@@ -253,8 +290,13 @@ function App() {
     const [quizLoading, setQuizLoading] = useState(true)
     const [quizLoadError, setQuizLoadError] = useState('')
     const [groups, setGroups] = useState([])
+    const [courses, setCourses] = useState([])
     const [groupLoading, setGroupLoading] = useState(true)
     const [groupLoadError, setGroupLoadError] = useState('')
+    const [studentScores, setStudentScores] = useState([])
+    const [classAverages, setClassAverages] = useState([])
+    const [scoreLoading, setScoreLoading] = useState(true)
+    const [scoreError, setScoreError] = useState('')
     const [modal, setModal] = useState(null)
     const [notice, setNotice] = useState('')
     const [questionIndex, setQuestionIndex] = useState(0)
@@ -265,8 +307,28 @@ function App() {
     useEffect(() => {
         let active = true
         getAllQuizzes()
-            .then(rows => {
-                if (active) setQuizzes(normalizeQuizzes(rows))
+            .then(async rows => {
+                if (!active) return
+                const loadedQuizzes = normalizeQuizzes(rows)
+                await Promise.all(loadedQuizzes.map(async quiz => {
+                    try {
+                        const sections = await getQuizAssignments(quiz.quizId)
+                        const uniqueSections = new Map()
+                        sections.forEach(section => {
+                            const label = `${section.title} · Section ${section.section}`
+                            uniqueSections.set(label, {
+                                courseId: section.course_id,
+                                section: section.section,
+                                shortName: label
+                            })
+                        })
+                        quiz.assignedClasses = [...uniqueSections.values()]
+                        quiz.status = sections.length ? 'Assigned' : 'Draft'
+                    } catch (error) {
+                        quiz.assignmentError = error.message
+                    }
+                }))
+                if (active) setQuizzes(loadedQuizzes)
             })
             .catch(error => {
                 if (active) setQuizLoadError(error.message)
@@ -282,17 +344,75 @@ function App() {
         let active = true
         getGroupsByTeacher(teacherId)
             .then(rows => {
-                if (active) setGroups(rows.map(group => ({
+                if (!active) return
+                const loadedGroups = rows.map(group => ({
                     groupId: group.group_id,
                     name: group.group_name,
-                    className: `${group.course_title} · Section ${group.section}`
-                })))
+                    className: `${group.course_title} · Section ${group.section}`,
+                    students: [],
+                    studentsLoading: true,
+                    studentsError: ''
+                }))
+                setGroups(loadedGroups)
+                const uniqueCourses = new Map()
+                rows.forEach(group => {
+                    const key = `${group.course_id}:${group.section}`
+                    uniqueCourses.set(key, {
+                        courseId: group.course_id,
+                        section: group.section,
+                        name: group.course_title,
+                        shortName: `${group.course_title} · Section ${group.section}`
+                    })
+                })
+                setCourses([...uniqueCourses.values()])
+
+                loadedGroups.forEach((group, index) => {
+                    getStudentsInGroup(group.groupId)
+                        .then(students => {
+                            if (!active) return
+                            setGroups(current => current.map((item, itemIndex) => itemIndex === index
+                                ? {
+                                    ...item,
+                                    students: students.map(student => ({
+                                        studentId: student.student_id,
+                                        name: student.student_name
+                                    })),
+                                    studentsLoading: false
+                                }
+                                : item))
+                        })
+                        .catch(error => {
+                            if (!active) return
+                            setGroups(current => current.map((item, itemIndex) => itemIndex === index
+                                ? { ...item, studentsLoading: false, studentsError: error.message }
+                                : item))
+                        })
+                })
             })
             .catch(error => {
                 if (active) setGroupLoadError(error.message)
             })
             .finally(() => {
                 if (active) setGroupLoading(false)
+            })
+
+        return () => { active = false }
+    }, [])
+
+    useEffect(() => {
+        let active = true
+
+        Promise.all([getStudentScores(), getClassAverages()])
+            .then(([students, averages]) => {
+                if (!active) return
+                setStudentScores(students)
+                setClassAverages(averages)
+            })
+            .catch(error => {
+                if (active) setScoreError(error.message)
+            })
+            .finally(() => {
+                if (active) setScoreLoading(false)
             })
 
         return () => { active = false }
@@ -335,10 +455,23 @@ function App() {
         setView('quizzes')
     }
 
+    function handleUpdated(updatedQuiz) {
+        setQuizzes(current => current.map(quiz => quiz.quizId === updatedQuiz.quizId ? updatedQuiz : quiz))
+        setModal(null)
+    }
+
     function handleAssigned(quizId, courses) {
-        setQuizzes(current => current.map(quiz => quiz.quizId === quizId
-            ? { ...quiz, status: 'Assigned', assignedClasses: [...(quiz.assignedClasses || []), ...courses] }
-            : quiz))
+        setQuizzes(current => current.map(quiz => {
+            if (quiz.quizId !== quizId) return quiz
+
+            const assignedClasses = new Map()
+                ;[...(quiz.assignedClasses || []), ...courses].forEach(course => {
+                    const label = course.shortName
+                    if (label) assignedClasses.set(label, course)
+                })
+
+            return { ...quiz, status: 'Assigned', assignedClasses: [...assignedClasses.values()] }
+        }))
         setModal(null)
     }
 
@@ -372,8 +505,8 @@ function App() {
             <main className="main" key={`${role}-${view}`}>
                 {!isStudent && view === 'overview' && <TeacherOverview quizzes={quizzes} quizLoading={quizLoading} quizLoadError={quizLoadError} groups={groups} groupLoading={groupLoading} groupLoadError={groupLoadError} onCreate={() => setModal({ type: 'create' })} onNavigate={setView} />}
                 {!isStudent && view === 'groups' && <GroupsView groups={groups} loading={groupLoading} error={groupLoadError} />}
-                {!isStudent && view === 'quizzes' && <QuizzesView quizzes={quizzes} quizLoading={quizLoading} quizLoadError={quizLoadError} onCreate={() => setModal({ type: 'create' })} onAssign={quiz => setModal({ type: 'assign', quiz })} onView={quiz => setModal({ type: 'view', quiz })} />}
-                {!isStudent && view === 'scores' && <ScoresView groups={groups} />}
+                {!isStudent && view === 'quizzes' && <QuizzesView quizzes={quizzes} quizLoading={quizLoading} quizLoadError={quizLoadError} onCreate={() => setModal({ type: 'create' })} onEdit={quiz => setModal({ type: 'edit', quiz })} onAssign={quiz => setModal({ type: 'assign', quiz })} onView={quiz => setModal({ type: 'view', quiz })} />}
+                {!isStudent && view === 'scores' && <ScoresView groups={groups} studentScores={studentScores} classAverages={classAverages} loading={scoreLoading} error={scoreError} />}
                 {isStudent && view === 'student-home' && <StudentHome completed={completed} onStart={startQuiz} />}
                 {isStudent && view === 'taking-quiz' && (completed
                     ? <ResultView score={score} onBack={() => setView('student-home')} />
@@ -381,8 +514,9 @@ function App() {
             </main>
         </div>
 
-        {modal?.type === 'create' && <QuizEditor courses={courseFixtures} onClose={() => setModal(null)} onCreated={handleCreated} notify={notify} />}
-        {modal?.type === 'assign' && <AssignmentEditor quiz={modal.quiz} courses={courseFixtures} onClose={() => setModal(null)} onAssign={handleAssigned} notify={notify} />}
+        {modal?.type === 'create' && <QuizEditor courses={courses} onClose={() => setModal(null)} onCreated={handleCreated} notify={notify} />}
+        {modal?.type === 'edit' && <QuizEditor quiz={modal.quiz} courses={courses} onClose={() => setModal(null)} onUpdated={handleUpdated} notify={notify} />}
+        {modal?.type === 'assign' && <AssignmentEditor quiz={modal.quiz} courses={courses} loading={groupLoading} error={groupLoadError} onClose={() => setModal(null)} onAssign={handleAssigned} notify={notify} />}
         {modal?.type === 'view' && <QuizDetails quiz={modal.quiz} onClose={() => setModal(null)} onAssign={quiz => setModal({ type: 'assign', quiz })} />}
         {notice && <div className="notice" role="status">{notice}</div>}
     </div>
@@ -426,7 +560,22 @@ function Stat({ icon: Icon, value, label, tone }) {
 }
 
 function GroupLine({ group, index }) {
-    return <div className="group-line"><span className={`group-mark shade-${index % 3}`}>{group.name.slice(-1)}</span><span className="group-line-copy"><strong>{group.name}</strong><small>{group.className}</small></span><ArrowRight size={15} className="subtle-arrow" /></div>
+    let studentSummary = 'Loading students…'
+    if (!group.studentsLoading) {
+        if (group.studentsError) studentSummary = group.studentsError
+        else if (!group.students.length) studentSummary = 'No students assigned'
+        else studentSummary = group.students.map(student => student.name).join(', ')
+    }
+
+    return <div className="group-line">
+        <span className={`group-mark shade-${index % 3}`}>{group.name.slice(-1)}</span>
+        <span className="group-line-copy">
+            <strong>{group.name}</strong>
+            <small>{group.className}</small>
+            <small className={`group-students ${group.studentsError ? 'error' : ''}`}>{studentSummary}</small>
+        </span>
+        <ArrowRight size={15} className="subtle-arrow" />
+    </div>
 }
 
 function GroupsView({ groups, loading, error }) {
@@ -441,7 +590,7 @@ function GroupsView({ groups, loading, error }) {
     </div>
 }
 
-function QuizzesView({ quizzes, quizLoading, quizLoadError, onCreate, onAssign, onView }) {
+function QuizzesView({ quizzes, quizLoading, quizLoadError, onCreate, onEdit, onAssign, onView }) {
     return <div className="content-wrap">
         <PageHeading eyebrow="Quiz library" title="Quizzes" description="Create multiple-choice quizzes and assign them to one or more course sections." action={<Button variant="primary" onClick={onCreate}><Plus size={16} /> Create quiz</Button>} />
         <div className="quiz-list">
@@ -454,8 +603,9 @@ function QuizzesView({ quizzes, quizLoading, quizLoadError, onCreate, onAssign, 
                 <span className="quiz-class-list">{quiz.assignedClasses?.map(course => course.shortName).join(', ') || '—'}</span>
                 <Status>{quiz.status}</Status>
                 <div className="quiz-row-actions">
+                    <Button className="row-action" onClick={() => onEdit(quiz)}><Pencil size={13} /> Edit</Button>
                     <Button className="row-action" onClick={() => onView(quiz)}>View</Button>
-                    {quiz.status !== 'Assigned' ? <Button className="row-action" onClick={() => onAssign(quiz)}>Assign</Button> : <span className="assignment-locked">—</span>}
+                    <Button className="row-action" onClick={() => onAssign(quiz)}>Assign</Button>
                 </div>
             </div>)}
             {quizLoading && <div className="empty-row">Loading quizzes…</div>}
@@ -483,7 +633,7 @@ function QuizDetails({ quiz, onClose, onAssign }) {
         </div>
         <div className="modal-actions">
             <Button type="button" onClick={onClose}>Close</Button>
-            {quiz.status !== 'Assigned' && <Button type="button" variant="primary" onClick={() => onAssign(quiz)}>Assign quiz</Button>}
+            <Button type="button" variant="primary" onClick={() => onAssign(quiz)}>Assign quiz</Button>
         </div>
     </Modal>
 }
@@ -492,17 +642,81 @@ function Status({ children }) {
     return <span className={`status ${children === 'Draft' ? 'draft' : ''}`}><span />{children}</span>
 }
 
-function ScoresView({ groups }) {
-    return <div className="content-wrap">
-        <PageHeading eyebrow="Results" title="Group scores" description="Completion and score summaries will appear here when the results API is available." />
-        <SectionTitle title="Performance by group" description="Scores count every answer selected; a lower score means fewer tries were needed." />
-        <div className="score-table">
-            <div className="score-header"><span>Group</span><span>Average score</span><span>Completed</span><span>Best score</span></div>
-            {groups.slice(0, 6).map((group, index) => <div className="score-row" key={group.groupId}>
-                <span><strong>{group.name}</strong><small>{group.className}</small></span><span className="score-placeholder">TODO</span><span className="score-placeholder">TODO</span><span className="score-placeholder">TODO</span>
-            </div>)}
+function ScoresView({ groups, classAverages, studentScores, loading, error }) {
+    const [selectedGroupName, setSelectedGroupName] = useState('')
+
+    const completedScores = studentScores.filter(score => score.score !== null && score.score !== undefined)
+    const quizNames = [...new Set(completedScores.map(score => score.quiz_name))]
+    const selectedGroupScores = completedScores.filter(score => score.group_name === selectedGroupName)
+
+    if (loading) {
+        return <div className="content-wrap"><PageHeading eyebrow="Results" title="Scores" description="Review quiz performance across courses and groups." /><p className="empty-row">Loading scores…</p></div>
+    }
+
+    if (error) {
+        return <div className="content-wrap"><PageHeading eyebrow="Results" title="Scores" description="Review quiz performance across courses and groups." /><p className="empty-row">{error}</p></div>
+    }
+
+    if (selectedGroupName) {
+        const quizResults = [...new Set(selectedGroupScores.map(score => score.quiz_name))]
+
+        return <div className="content-wrap">
+            <PageHeading eyebrow="Group results" title={selectedGroupName} description="Scores for quizzes completed by this group." action={<Button onClick={() => setSelectedGroupName('')}>← All quizzes</Button>} />
+            {quizResults.length ? quizResults.map(quizName => {
+                const scoresForQuiz = selectedGroupScores.filter(score => score.quiz_name === quizName)
+                const classAverage = classAverages.find(average => average.title && scoresForQuiz[0]?.section === average.section)
+
+                return <section className="score-detail-section" key={quizName}>
+                    <SectionTitle title={quizName} description={classAverage ? `Class average: ${Number(classAverage.class_average).toFixed(2)}` : 'Class average unavailable'} />
+                    <div className="score-table">
+                        <div className="score-header score-detail-header"><span>Student</span><span>Score</span></div>
+                        {scoresForQuiz.map((score, index) => <div className="score-row score-detail-row" key={`${score.student_name}-${index}`}>
+                            <span><strong>{score.student_name}</strong></span>
+                            <span><strong>{score.score}</strong></span>
+                        </div>)}
+                    </div>
+                </section>
+            }) : <p className="empty-row">No completed quizzes found for this group.</p>}
         </div>
-        <p className="data-todo"><CircleHelp size={15} /> TODO: Add score, completion, and student-result read endpoints.</p>
+    }
+
+    return <div className="content-wrap">
+        <PageHeading eyebrow="Results" title="Scores" description="A high-level view of quiz performance, with drill-down by group." />
+        <SectionTitle title="Quiz overview" description="Select a group to view student scores for each completed quiz." />
+
+        <div className="score-table">
+            <div className="score-header score-overview-header"><span>Quiz</span><span>Class average</span><span>Groups completed</span></div>
+            {quizNames.length ? quizNames.map(quizName => {
+                const quizScores = completedScores.filter(score => score.quiz_name === quizName)
+                const completedGroups = [...new Set(quizScores.map(score => score.group_name))]
+                const quizSections = [...new Set(quizScores.map(score => score.section))]
+                const matchingAverages = classAverages.filter(average => quizSections.includes(average.section))
+                const classAverage = matchingAverages.length
+                    ? matchingAverages.reduce((sum, average) => sum + Number(average.class_average), 0) / matchingAverages.length
+                    : null
+
+                return <div className="score-row score-overview-row" key={quizName}>
+                    <span><strong>{quizName}</strong><small>{quizScores.length} student results</small></span>
+                    <span><strong>{classAverage === null ? '—' : classAverage.toFixed(2)}</strong></span>
+                    <span>{completedGroups.length}</span>
+                </div>
+            }) : <p className="empty-row">No quiz scores found.</p>}
+        </div>
+
+        <SectionTitle title="Groups" description="Choose a group to drill into its quiz results." />
+        <div className="group-list">
+            {[...new Set(completedScores.map(score => score.group_name))].map((groupName, index) => {
+                const groupScores = completedScores.filter(score => score.group_name === groupName)
+                const completedQuizzes = [...new Set(groupScores.map(score => score.quiz_name))]
+
+                return <button className="group-line score-group-line" key={groupName} onClick={() => setSelectedGroupName(groupName)}>
+                    <span className={`group-mark shade-${index % 3}`}>{groupName.slice(-1)}</span>
+                    <span className="group-line-copy"><strong>{groupName}</strong><small>{completedQuizzes.length} quiz{completedQuizzes.length === 1 ? '' : 'zes'} completed</small></span>
+                    <ArrowRight size={15} className="subtle-arrow" />
+                </button>
+            })}
+            {!completedScores.length && <p className="empty-row">No groups with completed quizzes found.</p>}
+        </div>
     </div>
 }
 

@@ -11,12 +11,33 @@ async function postJson(path, payload) {
     return result
 }
 
+async function patchJson(path, payload) {
+    const response = await fetch(`/api${path}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    })
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The request could not be completed.')
+    }
+    return result
+}
+
 export function createQuiz(payload) {
     return postJson('/teacher/createQuiz', payload)
 }
 
 export function assignQuiz(payload) {
     return postJson('/teacher/assignQuiz', payload)
+}
+
+export function updateQuizQuestion(payload) {
+    return patchJson('/teacher/updateQuizQuestion', payload)
+}
+
+export function updateQuizAnswerChoice(payload) {
+    return patchJson('/teacher/updateQuizAnswerChoice', payload)
 }
 
 export async function getAllQuizzes() {
@@ -35,4 +56,40 @@ export async function getGroupsByTeacher(teacherId) {
         throw new Error(typeof result === 'string' ? result : 'The teacher groups could not be loaded.')
     }
     return Array.isArray(result?.groups) ? result.groups : []
+}
+
+export async function getStudentsInGroup(groupId) {
+    const response = await fetch(`/api/teacher/${encodeURIComponent(groupId)}/getStudentsInGroups`)
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The students in this group could not be loaded.')
+    }
+    return Array.isArray(result?.students) ? result.students : []
+}
+
+export async function getStudentScores() {
+    const response = await fetch('/api/teacher/studentScores')
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The student scores could not be loaded.')
+    }
+    return Array.isArray(result?.students) ? result.students : []
+}
+
+export async function getClassAverages() {
+    const response = await fetch('/api/teacher/classAverages')
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The class averages could not be loaded.')
+    }
+    return Array.isArray(result?.scores) ? result.scores : []
+}
+
+export async function getQuizAssignments(quizId) {
+    const response = await fetch(`/api/teacher/quizAssignments/${encodeURIComponent(quizId)}`)
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The quiz assignments could not be loaded.')
+    }
+    return Array.isArray(result?.sections) ? result.sections : []
 }
