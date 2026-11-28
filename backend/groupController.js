@@ -145,28 +145,24 @@ async function removeGroup(req, res) {
 
 async function createGroup(req, res) {
     let conn
-    let error
-    const group_name = req.body.studentId
+    const groupName = typeof req.body.groupName === 'string' ? req.body.groupName.trim() : ''
+    const courseId = Number(req.body.courseId)
+    const section = Number(req.body.section)
+
+    if (!groupName || groupName.length > 100 || !Number.isInteger(courseId) || courseId < 1 || !Number.isInteger(section) || section < 1) {
+        return res.status(400).json('Group name, course, and section are required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
-        const results = (await conn.query('CALL CreateGroup(?)', [group_name]))[0]
-        if (results.affectedRows == 0) {
-            throw Error('Unable to create group')
-        }
+        const groupId = (await conn.query('CALL CreateGroup(?, ?, ?)', [groupName, courseId, section]))[0][0][0].group_id
+        return res.status(200).json({ groupId })
     } catch (err) {
         console.log(`error creating group ${err}`)
-        error = true
-        res.status(500).json('Error creating group')
+        return res.status(500).json('Error creating group')
     } finally {
         if (conn) conn.release()
     }
-
-    if (!error) {
-        res.status(200).json('success')
-    }
-
-    return
 }
 
 async function getStudentsByTeacher(req, res) {

@@ -4,11 +4,13 @@ import {
     ChartNoAxesColumnIncreasing,
     CircleHelp,
     FileQuestion,
+    GripVertical,
     Pencil,
     Plus,
     Users,
     Trash2
 } from 'lucide-react'
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button, GroupLine, PageHeading, SectionTitle, Status, getQuestionCount } from '../components/shared.jsx'
 
@@ -45,15 +47,78 @@ export function TeacherOverviewPage({ quizzes, quizLoading, quizLoadError, group
     </div>
 }
 
-export function GroupsPage({ groups, loading, error, onManage }) {
+export function GroupsPage({ groups, loading, error, onCreateGroup, onMoveStudent }) {
+    const [selectedCourseKey, setSelectedCourseKey] = useState('')
+    const [draggedStudent, setDraggedStudent] = useState(null)
+    const [movingStudentId, setMovingStudentId] = useState(null)
+    const courseSections = [...new Map(groups.map(group => {
+        const key = `${group.courseId}:${group.section}`
+        return [key, { key, label: group.className }]
+    })).values()]
+    const activeCourseKey = courseSections.some(course => course.key === selectedCourseKey)
+        ? selectedCourseKey
+        : courseSections[0]?.key || ''
+    const courseGroups = groups.filter(group => `${group.courseId}:${group.section}` === activeCourseKey)
+
+    async function moveStudent(studentId, sourceGroupId, destinationGroupId) {
+        if (!destinationGroupId || Number(destinationGroupId) === sourceGroupId || movingStudentId !== null) return
+        setMovingStudentId(studentId)
+        try {
+            await onMoveStudent({ studentId, sourceGroupId, destinationGroupId: Number(destinationGroupId) })
+        } finally {
+            setMovingStudentId(null)
+            setDraggedStudent(null)
+        }
+    }
+
+    function handleDrop(event, destinationGroupId) {
+        event.preventDefault()
+        const transferData = event.dataTransfer.getData('application/json')
+        let student = draggedStudent
+        if (transferData) {
+            try { student = JSON.parse(transferData) } catch { student = null }
+        }
+        if (student) moveStudent(student.studentId, student.sourceGroupId, destinationGroupId)
+    }
+
     return <div className="content-wrap">
-        <PageHeading eyebrow="Class management" title="Groups" description="Groups assigned to your courses." action={<Button variant="primary" onClick={onManage}><Plus size={16} /> Create group</Button>} />
-        <div className="group-list">
-            {groups.map((group, index) => <GroupLine group={group} index={index} key={group.groupId} />)}
-            {loading && <p className="empty-row">Loading groups…</p>}
-            {!loading && error && <p className="empty-row">{error}</p>}
-            {!loading && !error && !groups.length && <p className="empty-row">No groups found for this teacher.</p>}
-        </div>
+        <PageHeading eyebrow="Class management" title="Groups" description="Choose a course section, then move students between groups." action={<Button variant="primary" onClick={onCreateGroup}><Plus size={16} /> Create group</Button>} />
+        {loading && <p className="empty-row">Loading groups…</p>}
+        {!loading && error && <p className="empty-row">{error}</p>}
+        {!loading && !error && !groups.length && <p className="empty-row">No groups found for this teacher.</p>}
+        {!loading && !error && Boolean(groups.length) && <>
+            <div className="group-board-toolbar">
+                <label className="field-label" htmlFor="group-course-filter">Course section</label>
+                <select className="text-input" id="group-course-filter" value={activeCourseKey} onChange={event => setSelectedCourseKey(event.target.value)}>
+                    {courseSections.map(course => <option key={course.key} value={course.key}>{course.label}</option>)}
+                </select>
+            </div>
+            <div className="group-board">
+                {courseGroups.map((group, index) => <section className="group-board-column" key={group.groupId} onDragOver={event => event.preventDefault()} onDrop={event => handleDrop(event, group.groupId)}>
+                    <header className="group-board-heading">
+                        <span className={`group-mark shade-${index % 3}`}>{group.name.slice(-1)}</span>
+                        <span className="group-line-copy"><strong>{group.name}</strong><small>{group.students.length} student{group.students.length === 1 ? '' : 's'}</small></span>
+                    </header>
+                    {group.studentsLoading && <p className="empty-row">Loading students…</p>}
+                    {group.studentsError && <p className="empty-row" role="alert">{group.studentsError}</p>}
+                    {!group.studentsLoading && !group.studentsError && <div className="group-drop-list">
+                        {group.students.map(student => <article className={`student-drag-card ${movingStudentId === student.studentId ? 'is-moving' : ''}`} key={student.studentId} draggable={movingStudentId === null} onDragStart={event => {
+                            const payload = { studentId: student.studentId, sourceGroupId: group.groupId }
+                            setDraggedStudent(payload)
+                            event.dataTransfer.setData('application/json', JSON.stringify(payload))
+                            event.dataTransfer.effectAllowed = 'move'
+                        }} onDragEnd={() => setDraggedStudent(null)}>
+                            <span className="student-drag-name"><GripVertical size={15} aria-hidden="true" />{student.name}</span>
+                            <select className="student-move-select" aria-label={`Move ${student.name} to another group`} value="" disabled={movingStudentId !== null} onChange={event => moveStudent(student.studentId, group.groupId, event.target.value)}>
+                                <option value="" disabled>Move to…</option>
+                                {courseGroups.filter(target => target.groupId !== group.groupId).map(target => <option key={target.groupId} value={target.groupId}>{target.name}</option>)}
+                            </select>
+                        </article>)}
+                        {!group.students.length && <p className="group-drop-empty">Drop students here</p>}
+                    </div>}
+                </section>)}
+            </div>
+        </>}
     </div>
 }
 
