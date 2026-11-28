@@ -8,7 +8,7 @@ import {
     Sparkles,
     Users
 } from 'lucide-react'
-import { assignQuiz, createQuiz, deleteQuiz, deleteQuizQuestion, getAllQuizzes, getGroupsByTeacher, getQuizAssignments, getStudentsInGroup, addStudentToGroup, removeStudentFromGroup, createGroup, addQuizQuestion, updateQuizAnswerChoice, updateQuizQuestion, updateQuizTitle } from './api.js'
+import { assignQuiz, createQuiz, deleteQuiz, deleteQuizQuestion, getAllQuizzes, getGroupsByTeacher, getQuiz, getQuizAssignments, getStudentQuizAssignments, getStudentsInGroup, addStudentToGroup, removeStudentFromGroup, createGroup, addQuizQuestion, updateQuizAnswerChoice, updateQuizQuestion, updateQuizTitle } from './api.js'
 import { getClassAverages, getStudentAverageScores, getStudentScores } from './api.js'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { TeacherOverviewPage, GroupsPage, QuizzesPage, QuizDetailsPage, ScoresPage } from './pages/TeacherPages.jsx'
@@ -16,6 +16,7 @@ import { StudentHomePage, StudentQuizPage, demoQuestions } from './pages/Student
 import { Button, Modal, SectionTitle } from './components/shared.jsx'
 
 const teacherId = 1
+const studentId = 1
 
 const teacherNavigation = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -353,6 +354,9 @@ function App() {
     const [quizzes, setQuizzes] = useState([])
     const [quizLoading, setQuizLoading] = useState(true)
     const [quizLoadError, setQuizLoadError] = useState('')
+    const [studentAssignments, setStudentAssignments] = useState([])
+    const [studentAssignmentsLoading, setStudentAssignmentsLoading] = useState(false)
+    const [studentAssignmentsError, setStudentAssignmentsError] = useState('')
     const [groups, setGroups] = useState([])
     const [courses, setCourses] = useState([])
     const [groupLoading, setGroupLoading] = useState(true)
@@ -367,6 +371,36 @@ function App() {
     const [questionIndex, setQuestionIndex] = useState(0)
     const [score, setScore] = useState(0)
     const [completed, setCompleted] = useState(false)
+    const [activeStudentQuiz, setActiveStudentQuiz] = useState(null)
+
+    useEffect(() => {
+        if (!isStudent) return undefined
+
+        let active = true
+        setStudentAssignmentsLoading(true)
+        setStudentAssignmentsError('')
+        getStudentQuizAssignments(studentId)
+            .then(async assignments => {
+                const uniqueAssignments = [...new Map(assignments.map(assignment => [assignment.quiz_id, assignment])).values()]
+                const assignmentsWithQuizzes = await Promise.all(uniqueAssignments.map(async assignment => {
+                    try {
+                        const quiz = normalizeQuizzes(await getQuiz(assignment.quiz_id))[0]
+                        return { ...assignment, quiz }
+                    } catch (error) {
+                        return { ...assignment, quizError: error.message }
+                    }
+                }))
+                if (active) setStudentAssignments(assignmentsWithQuizzes)
+            })
+            .catch(error => {
+                if (active) setStudentAssignmentsError(error.message)
+            })
+            .finally(() => {
+                if (active) setStudentAssignmentsLoading(false)
+            })
+
+        return () => { active = false }
+    }, [isStudent])
 
     useEffect(() => {
         let active = true
@@ -495,7 +529,8 @@ function App() {
         navigate(nextRole === 'teacher' ? '/teacher/overview' : '/student/quizzes')
     }
 
-    function startQuiz() {
+    function startQuiz(quiz) {
+        setActiveStudentQuiz(quiz)
         setQuestionIndex(0)
         setScore(0)
         setCompleted(false)
@@ -507,7 +542,8 @@ function App() {
     }
 
     function nextQuestion() {
-        if (questionIndex === demoQuestions.length - 1) {
+        const questions = activeStudentQuiz?.questions || demoQuestions
+        if (questionIndex === questions.length - 1) {
             setCompleted(true)
             navigate('/student/quizzes/demo/result')
         } else {
@@ -608,7 +644,7 @@ function App() {
                     <button aria-pressed={!isStudent} onClick={() => changeRole('teacher')}>Teacher</button>
                     <button aria-pressed={isStudent} onClick={() => changeRole('student')}>Student</button>
                 </div>
-                <div className="profile"><span className={`avatar ${isStudent ? 'avatar-student' : ''}`}>{isStudent ? 'JL' : 'AM'}</span><span className="profile-copy"><strong>{isStudent ? 'Jordan Lee' : 'Dr. Avery Morgan'}</strong><small>{isStudent ? 'Student account' : 'Teacher account'}</small></span></div>
+                <div className="profile"><span className={`avatar ${isStudent ? 'avatar-student' : ''}`}>{isStudent ? 'AB' : 'AM'}</span><span className="profile-copy"><strong>{isStudent ? 'Alice Brown' : 'Dr. Avery Morgan'}</strong><small>{isStudent ? 'Student account' : 'Teacher account'}</small></span></div>
             </div>
         </header>
 
@@ -635,9 +671,9 @@ function App() {
                     <Route path="/teacher/scores" element={<ScoresPage classAverages={classAverages} studentScores={studentScores} studentAverageScores={studentAverageScores} loading={scoreLoading} error={scoreError} onSelectGroup={name => navigate(`/teacher/scores/groups/${encodeURIComponent(name)}`)} />} />
                     <Route path="/teacher/scores/groups/:groupName" element={<ScoreGroupRoute classAverages={classAverages} studentScores={studentScores} studentAverageScores={studentAverageScores} loading={scoreLoading} error={scoreError} />} />
                     <Route path="/student" element={<Navigate to="/student/quizzes" replace />} />
-                    <Route path="/student/quizzes" element={<StudentHomePage completed={completed} onStart={startQuiz} />} />
-                    <Route path="/student/quizzes/demo" element={<StudentQuizPage questionIndex={questionIndex} score={score} onAnswer={chooseAnswer} onNext={nextQuestion} />} />
-                    <Route path="/student/quizzes/demo/result" element={<StudentQuizPage completed score={score} onNext={() => navigate('/student/quizzes')} />} />
+                    <Route path="/student/quizzes" element={<StudentHomePage assignments={studentAssignments} loading={studentAssignmentsLoading} error={studentAssignmentsError} completed={completed} onStart={startQuiz} />} />
+                    <Route path="/student/quizzes/demo" element={<StudentQuizPage quiz={activeStudentQuiz} questionIndex={questionIndex} score={score} onAnswer={chooseAnswer} onNext={nextQuestion} />} />
+                    <Route path="/student/quizzes/demo/result" element={<StudentQuizPage quiz={activeStudentQuiz} completed score={score} onNext={() => navigate('/student/quizzes')} />} />
                     <Route path="*" element={<Navigate to={isStudent ? '/student/quizzes' : '/teacher/overview'} replace />} />
                 </Routes>
             </main>

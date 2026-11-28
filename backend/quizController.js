@@ -343,4 +343,62 @@ async function deleteQuiz(req, res) {
     return
 }
 
-module.exports = { assignQuiz, createQuiz, getAllQuizzes, getQuizAssignment, updateQuizQuestion, updateQuizAnswerChoice, updateQuizTitle, addQuizQuestion, deleteQuizQuestion, deleteQuiz }
+async function getStudentQuiz(req, res) {
+    let conn
+    let error
+    const studentId = req.params.studentId
+    let quizzes
+
+
+    try {
+        conn = await (await getPool()).getConnection()
+        quizzes = (await conn.query('CALL GetStudentQuizAssignments(?)', [studentId]))[0][0]
+
+    } catch (err) {
+        console.log(`error getting quiz assignments ${err}`)
+        error = true
+        res.status(500).json('Error getting quiz assignments')
+
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json({
+            quizzes
+        })
+    }
+
+    return
+}
+
+async function getQuiz(req, res) {
+    let conn
+    let error
+    const quizId = req.params.quizId
+    let quiz
+
+
+    try {
+        conn = await (await getPool()).getConnection()
+        quiz = (await conn.query('CALL GetQuiz(?)', [quizId]))[0][0]
+
+    } catch (err) {
+        console.log(`error getting quiz ${err}`)
+        error = true
+        res.status(500).json('Error getting quiz')
+
+    } finally {
+        conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json({
+            quiz
+        })
+    }
+
+    return
+}
+
+module.exports = { assignQuiz, createQuiz, getAllQuizzes, getQuizAssignment, updateQuizQuestion, updateQuizAnswerChoice, updateQuizTitle, addQuizQuestion, deleteQuizQuestion, deleteQuiz, getStudentQuiz, getQuiz }

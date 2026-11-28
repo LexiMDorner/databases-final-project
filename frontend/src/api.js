@@ -78,6 +78,24 @@ export async function getAllQuizzes() {
     return Array.isArray(result?.quizzes) ? result.quizzes : []
 }
 
+export async function getStudentQuizAssignments(studentId) {
+    const response = await fetch(`/api/student/${encodeURIComponent(studentId)}/getQuizAssignments`)
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'Your assigned quizzes could not be loaded.')
+    }
+    return Array.isArray(result?.quizzes) ? result.quizzes : []
+}
+
+export async function getQuiz(quizId) {
+    const response = await fetch(`/api/student/${encodeURIComponent(quizId)}/getQuiz`)
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The quiz details could not be loaded.')
+    }
+    return Array.isArray(result?.quiz) ? result.quiz : []
+}
+
 export async function getGroupsByTeacher(teacherId) {
     const response = await fetch(`/api/teacher/${encodeURIComponent(teacherId)}/getGroups`)
     const result = await response.json().catch(() => null)
