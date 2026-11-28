@@ -14,7 +14,7 @@ import {
     Users,
     X
 } from 'lucide-react'
-import { assignQuiz, createQuiz, deleteQuiz, deleteQuizQuestion, getAllQuizzes, getGroupsByTeacher, getQuizAssignments, getStudentsInGroup, addQuizQuestion, updateQuizAnswerChoice, updateQuizQuestion, updateQuizTitle } from './api.js'
+import { assignQuiz, createQuiz, deleteQuiz, deleteQuizQuestion, getAllQuizzes, getGroupsByTeacher, getQuizAssignments, getStudentsInGroup, getStudentsByTeacher, addStudentToGroup, removeStudentFromGroup, createGroup, removeGroup, addQuizQuestion, updateQuizAnswerChoice, updateQuizQuestion, updateQuizTitle } from './api.js'
 import { getClassAverages, getStudentAverageScores, getStudentScores } from './api.js'
 
 const teacherId = 1
@@ -329,6 +329,109 @@ function AssignmentEditor({ quiz, courses, loading, error, onClose, onAssign, no
     </Modal>
 }
 
+function GroupManager({ group, courses, groups, teacherStudents, loading, onClose, onCreated, onDeleted, onMembershipChanged, notify }) {
+    const [name, setName] = useState('')
+    const [courseKey, setCourseKey] = useState(group ? `${group.courseId}:${group.section}` : (courses[0] ? `${courses[0].courseId}:${courses[0].section}` : ''))
+    const [selectedGroupId, setSelectedGroupId] = useState(group?.groupId || groups[0]?.groupId || '')
+    const [saving, setSaving] = useState(false)
+
+    const selectedGroup = groups.find(item => item.groupId === Number(selectedGroupId))
+    const eligibleStudents = teacherStudents.filter(student =>
+        student.courseId === selectedGroup?.courseId &&
+        student.section === selectedGroup?.section &&
+        !selectedGroup.students.some(member => member.studentId === student.studentId)
+    )
+
+    async function create(event) {
+        event.preventDefault()
+        if (!courseKey) return
+        const [courseId, section] = courseKey.split(':').map(Number)
+        setSaving(true)
+        try {
+            const result = await createGroup({ groupName: name.trim(), courseId, section, teacherId })
+            onCreated({
+                groupId: result.groupId,
+                name: name.trim(),
+                courseId,
+                section,
+                className: `${courses.find(course => course.courseId === courseId && course.section === section)?.name || 'Course'} · Section ${section}`,
+                students: [],
+                studentsLoading: false,
+                studentsError: ''
+            })
+            notify('Group created.')
+        } catch (error) {
+            notify(error.message)
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    async function addStudent(studentId) {
+        if (!selectedGroup) return
+        try {
+            await addStudentToGroup({ groupId: selectedGroup.groupId, studentId, teacherId })
+            const student = teacherStudents.find(item => item.studentId === studentId)
+            onMembershipChanged(selectedGroup.groupId, [...selectedGroup.students, student])
+            notify(`${student.name} added to ${selectedGroup.name}.`)
+        } catch (error) {
+            notify(error.message)
+        }
+    }
+
+    async function removeStudent(studentId) {
+        if (!selectedGroup) return
+        try {
+            await removeStudentFromGroup({ groupId: selectedGroup.groupId, studentId, teacherId })
+            onMembershipChanged(selectedGroup.groupId, selectedGroup.students.filter(student => student.studentId !== studentId))
+            notify('Student removed from group.')
+        } catch (error) {
+            notify(error.message)
+        }
+    }
+
+    async function deleteSelectedGroup() {
+        if (!selectedGroup || !window.confirm(`Delete ${selectedGroup.name}?`)) return
+        try {
+            await removeGroup({ groupId: selectedGroup.groupId, teacherId })
+            onDeleted(selectedGroup.groupId)
+            notify('Group deleted.')
+        } catch (error) {
+            notify(error.message)
+        }
+    }
+
+    return <Modal title={group ? `Manage ${group.name}` : 'Create and manage groups'} subtitle="Create groups only in your class sections, then assign your students." onClose={onClose}>
+        <div className="group-manager-layout">
+            <form className="group-create-panel" onSubmit={create}>
+                <h3>Create a group</h3>
+                <label className="field-label" htmlFor="group-name">Group name</label>
+                <input className="text-input" id="group-name" value={name} onChange={event => setName(event.target.value)} maxLength={100} required placeholder="e.g. Lab Team A" />
+                <label className="field-label" htmlFor="group-course">Class section</label>
+                <select className="text-input" id="group-course" value={courseKey} onChange={event => setCourseKey(event.target.value)}>
+                    {courses.map(course => <option key={`${course.courseId}:${course.section}`} value={`${course.courseId}:${course.section}`}>{course.name} · Section {course.section}</option>)}
+                </select>
+                <div className="modal-actions"><Button type="submit" variant="primary" disabled={saving || loading || !courses.length}>{saving ? 'Creating…' : 'Create group'}</Button></div>
+            </form>
+
+            <div className="group-member-panel">
+                <h3>Manage students</h3>
+                <label className="field-label" htmlFor="managed-group">Group</label>
+                <select className="text-input" id="managed-group" value={selectedGroupId} onChange={event => setSelectedGroupId(event.target.value)}>
+                    {groups.map(item => <option key={item.groupId} value={item.groupId}>{item.name} — {item.className}</option>)}
+                </select>
+                {!selectedGroup ? <p className="empty-row">Create or select a group first.</p> : <>
+                    <div className="member-columns">
+                        <div><h4>Members</h4>{selectedGroup.studentsLoading ? <p className="empty-row">Loading…</p> : selectedGroup.students.map(student => <div className="member-row" key={student.studentId}><span>{student.name}</span><button type="button" className="text-button" onClick={() => removeStudent(student.studentId)}>Remove</button></div>)}{!selectedGroup.studentsLoading && !selectedGroup.students.length && <p className="empty-row">No students assigned.</p>}</div>
+                        <div><h4>Add students</h4>{loading ? <p className="empty-row">Loading…</p> : eligibleStudents.map(student => <div className="member-row" key={student.studentId}><span>{student.name}</span><button type="button" className="text-button" onClick={() => addStudent(student.studentId)}>Add</button></div>)}{!loading && !eligibleStudents.length && <p className="empty-row">Everyone is already in this group.</p>}</div>
+                    </div>
+                    <Button variant="outline" onClick={deleteSelectedGroup}><Trash2 size={14} /> Delete group</Button>
+                </>}
+            </div>
+        </div>
+    </Modal>
+}
+
 function App() {
     const [role, setRole] = useState('teacher')
     const [view, setView] = useState('overview')
@@ -350,6 +453,9 @@ function App() {
     const [score, setScore] = useState(0)
     const [wrongChoice, setWrongChoice] = useState(null)
     const [completed, setCompleted] = useState(false)
+    const [teacherStudents, setTeacherStudents] = useState([])
+    const [teacherStudentsLoading, setTeacherStudentsLoading] = useState(true)
+    const [teacherStudentsError, setTeacherStudentsError] = useState('')
 
     useEffect(() => {
         let active = true
@@ -395,6 +501,8 @@ function App() {
                 const loadedGroups = rows.map(group => ({
                     groupId: group.group_id,
                     name: group.group_name,
+                    courseId: group.course_id,
+                    section: group.section,
                     className: `${group.course_title} · Section ${group.section}`,
                     students: [],
                     studentsLoading: true,
@@ -466,6 +574,27 @@ function App() {
         return () => { active = false }
     }, [])
 
+    useEffect(() => {
+        let active = true
+        getStudentsByTeacher(teacherId)
+            .then(rows => {
+                if (!active) return
+                setTeacherStudents(rows.map(student => ({
+                    studentId: student.student_id,
+                    name: student.student_name,
+                    courseId: student.course_id,
+                    section: student.section
+                })))
+            })
+            .catch(error => {
+                if (active) setTeacherStudentsError(error.message)
+            })
+            .finally(() => {
+                if (active) setTeacherStudentsLoading(false)
+            })
+        return () => { active = false }
+    }, [])
+
     function notify(message) {
         setNotice(message)
         window.clearTimeout(notify.timer)
@@ -523,6 +652,30 @@ function App() {
         setModal(null)
     }
 
+    function handleCreatedGroup(createdGroup) {
+        setGroups(current => [createdGroup, ...current])
+        setCourses(current => {
+            const key = `${createdGroup.courseId}:${createdGroup.section}`
+            if (current.some(course => `${course.courseId}:${course.section}` === key)) return current
+            return [...current, {
+                courseId: createdGroup.courseId,
+                section: createdGroup.section,
+                name: createdGroup.className.split(' · Section ')[0],
+                shortName: createdGroup.className
+            }]
+        })
+    }
+
+    function handleDeletedGroup(groupId) {
+        setGroups(current => current.filter(group => group.groupId !== groupId))
+    }
+
+    function handleMembershipChanged(groupId, students) {
+        setGroups(current => current.map(group => group.groupId === groupId
+            ? { ...group, students: students.map(student => ({ studentId: student.studentId, name: student.name })), studentsLoading: false, studentsError: '' }
+            : group))
+    }
+
     async function handleDeleteQuiz(quizId) {
         if (!window.confirm('Delete this quiz and all of its questions?')) return
         try {
@@ -564,7 +717,7 @@ function App() {
 
             <main className="main" key={`${role}-${view}`}>
                 {!isStudent && view === 'overview' && <TeacherOverview quizzes={quizzes} quizLoading={quizLoading} quizLoadError={quizLoadError} groups={groups} groupLoading={groupLoading} groupLoadError={groupLoadError} onCreate={() => setModal({ type: 'create' })} onNavigate={setView} />}
-                {!isStudent && view === 'groups' && <GroupsView groups={groups} loading={groupLoading} error={groupLoadError} />}
+                {!isStudent && view === 'groups' && <GroupsView groups={groups} loading={groupLoading} error={groupLoadError} onManage={() => setModal({ type: 'groups' })} />}
                 {!isStudent && view === 'quizzes' && <QuizzesView quizzes={quizzes} quizLoading={quizLoading} quizLoadError={quizLoadError} onCreate={() => setModal({ type: 'create' })} onEdit={quiz => setModal({ type: 'edit', quiz })} onAssign={quiz => setModal({ type: 'assign', quiz })} onView={quiz => setModal({ type: 'view', quiz })} onDelete={handleDeleteQuiz} />}
                 {!isStudent && view === 'scores' && <ScoresView groups={groups} studentScores={studentScores} studentAverageScores={studentAverageScores} classAverages={classAverages} loading={scoreLoading} error={scoreError} />}
                 {isStudent && view === 'student-home' && <StudentHome completed={completed} onStart={startQuiz} />}
@@ -578,6 +731,7 @@ function App() {
         {modal?.type === 'edit' && <QuizEditor quiz={modal.quiz} courses={courses} onClose={() => setModal(null)} onUpdated={handleUpdated} notify={notify} />}
         {modal?.type === 'assign' && <AssignmentEditor quiz={modal.quiz} courses={courses} loading={groupLoading} error={groupLoadError} onClose={() => setModal(null)} onAssign={handleAssigned} notify={notify} />}
         {modal?.type === 'view' && <QuizDetails quiz={modal.quiz} onClose={() => setModal(null)} onAssign={quiz => setModal({ type: 'assign', quiz })} />}
+        {modal?.type === 'groups' && <GroupManager courses={courses} groups={groups} teacherStudents={teacherStudents} loading={teacherStudentsLoading} onClose={() => setModal(null)} onCreated={handleCreatedGroup} onDeleted={handleDeletedGroup} onMembershipChanged={handleMembershipChanged} notify={notify} />}
         {notice && <div className="notice" role="status">{notice}</div>}
     </div>
 }
@@ -638,9 +792,9 @@ function GroupLine({ group, index }) {
     </div>
 }
 
-function GroupsView({ groups, loading, error }) {
+function GroupsView({ groups, loading, error, onManage }) {
     return <div className="content-wrap">
-        <PageHeading eyebrow="Class management" title="Groups" description="Groups assigned to your courses." />
+        <PageHeading eyebrow="Class management" title="Groups" description="Groups assigned to your courses." action={<Button variant="primary" onClick={onManage}><Plus size={16} /> Create group</Button>} />
         <div className="group-list">
             {groups.map((group, index) => <GroupLine group={group} index={index} key={group.groupId} />)}
             {loading && <p className="empty-row">Loading groups…</p>}

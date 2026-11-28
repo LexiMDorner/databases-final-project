@@ -49,9 +49,139 @@ async function getStudentInGroup(req, res) {
         conn = await (await getPool()).getConnection()
         students = (await conn.query('CALL GetStudentGroups(?)', [groupId]))[0][0]
     } catch (err) {
-        console.log(`error creating quiz ${err}`)
+        console.log(`error getting students in group ${err}`)
         error = true
-        res.status(500).json('Error assigning quiz')
+        res.status(500).json('Error getting students')
+    } finally {
+        if (conn) conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json({ students })
+    }
+
+    return
+}
+
+async function addStudentToGroup(req, res) {
+    let conn
+    let error
+    const groupId = req.body.groupId
+    const studentId = req.body.studentId
+
+    try {
+        conn = await (await getPool()).getConnection()
+        const results = (await conn.query('CALL AddStudentToGroup(?, ?)', [studentId, groupId]))[0]
+        if (results.affectedRows == 0) {
+            throw Error('Unable to update group')
+        }
+    } catch (err) {
+        console.log(`Error updating group ${err}`)
+        error = true
+        res.status(500).json('Error updating group')
+    } finally {
+        if (conn) conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json('success')
+    }
+
+    return
+}
+
+async function removeStudentFromGroup(req, res) {
+    let conn
+    let error
+    const groupId = req.body.groupId
+    const studentId = req.body.studentId
+
+    try {
+        conn = await (await getPool()).getConnection()
+        const results = (await conn.query('CALL RemoveStudentFromGroup(?, ?)', [studentId, groupId]))[0]
+        if (results.affectedRows == 0) {
+            throw Error('Unable to update group')
+        }
+    } catch (err) {
+        console.log(`error updating group ${err}`)
+        error = true
+        res.status(500).json('Error updating group')
+    } finally {
+        if (conn) conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json('success')
+    }
+
+    return
+}
+
+async function removeGroup(req, res) {
+    let conn
+    let error
+    const groupId = req.body.groupId
+
+    try {
+        conn = await (await getPool()).getConnection()
+        const results = (await conn.query('CALL RemoveGroup(?)', [groupId]))[0]
+        if (results.affectedRows == 0) {
+            throw Error('Unable to delete group')
+        }
+    } catch (err) {
+        console.log(`error delete group ${err}`)
+        error = true
+        res.status(500).json('Error delete group')
+    } finally {
+        if (conn) conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json('success')
+    }
+
+    return
+}
+
+async function createGroup(req, res) {
+    let conn
+    let error
+    const group_name = req.body.studentId
+
+    try {
+        conn = await (await getPool()).getConnection()
+        const results = (await conn.query('CALL CreateGroup(?)', [group_name]))[0]
+        if (results.affectedRows == 0) {
+            throw Error('Unable to create group')
+        }
+    } catch (err) {
+        console.log(`error creating group ${err}`)
+        error = true
+        res.status(500).json('Error creating group')
+    } finally {
+        if (conn) conn.release()
+    }
+
+    if (!error) {
+        res.status(200).json('success')
+    }
+
+    return
+}
+
+async function getStudentsByTeacher(req, res) {
+    let conn
+    let students
+    let error
+    const teacherId = req.params.teacherId
+
+    try {
+        conn = await (await getPool()).getConnection()
+        students = (await conn.query('CALL GetTeacherStudents(?)', [teacherId]))[0][0]
+    } catch (err) {
+        console.log(`error getting students ${err}`)
+        error = true
+        res.status(500).json('Error getting students')
     } finally {
         if (conn) conn.release()
     }
@@ -65,4 +195,4 @@ async function getStudentInGroup(req, res) {
     return
 }
 
-module.exports = { getGroupsByTeacher, getStudentInGroup }
+module.exports = { getGroupsByTeacher, getStudentInGroup, addStudentToGroup, removeStudentFromGroup, removeGroup, createGroup, getStudentsByTeacher }

@@ -1705,3 +1705,52 @@ textarea.text-input {
 .score-group-line:hover {
     background: rgba(58, 96, 74, 0.04);
 }
+
+.group-manager-layout {
+    display: grid;
+    grid-template-columns: minmax(220px, 0.8fr) minmax(300px, 1.5fr);
+    gap: 24px;
+}
+
+.group-create-panel,
+.group-member-panel {
+    min-width: 0;
+}
+
+.group-create-panel h3,
+.group-member-panel h3,
+.member-columns h4 {
+    margin: 0 0 12px;
+    font-size: 12px;
+}
+
+.member-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 14px 0;
+}
+
+.member-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 10px;
+}
+
+.member-row span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+
+    .group-manager-layout,
+    .member-columns {
+        grid-template-columns: 1fr;
+    }
+}

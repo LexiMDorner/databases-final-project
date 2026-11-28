@@ -131,3 +131,28 @@ export async function getQuizAssignments(quizId) {
     }
     return Array.isArray(result?.sections) ? result.sections : []
 }
+
+export function createGroup(payload) {
+    return postJson('/teacher/createGroup', payload)
+}
+
+export function removeGroup(payload) {
+    return deleteJson('/teacher/removeGroup', payload)
+}
+
+export function addStudentToGroup(payload) {
+    return patchJson('/teacher/addStudentToGroup', payload)
+}
+
+export function removeStudentFromGroup(payload) {
+    return patchJson('/teacher/removeStudentFromGroup', payload)
+}
+
+export async function getStudentsByTeacher(teacherId) {
+    const response = await fetch(`/api/teacher/${encodeURIComponent(teacherId)}/getStudents`)
+    const result = await response.json().catch(() => null)
+    if (!response.ok) {
+        throw new Error(typeof result === 'string' ? result : 'The students could not be loaded.')
+    }
+    return Array.isArray(result?.students) ? result.students : []
+}

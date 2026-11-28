@@ -11,7 +11,7 @@ const {
     deleteQuizQuestion,
     deleteQuiz
 } = require('./quizController')
-const { getGroupsByTeacher, getStudentInGroup } = require('./groupController')
+const { getGroupsByTeacher, getStudentInGroup, removeStudentFromGroup, addStudentToGroup, removeGroup, createGroup, getStudentsByTeacher } = require('./groupController')
 const { getStudentScores, getAvgScore, getStudentAverageScore } = require('./scoreController')
 
 const router = express.Router()
@@ -31,5 +31,10 @@ router.patch('/teacher/addQuizQuestion', addQuizQuestion)
 router.delete('/teacher/deleteQuizQuestion', deleteQuizQuestion)
 router.delete('/teacher/deleteQuiz', deleteQuiz)
 router.get('/teacher/getStudentAverageScore', getStudentAverageScore)
+router.patch('/teacher/addStudentToGroup', addStudentToGroup)
+router.patch('/teacher/removeStudentFromGroup', removeStudentFromGroup)
+router.delete('/teacher/removeGroup', removeGroup)
+router.post('/teacher/createGroup', createGroup)
+router.get('/teacher/:teacherId/getStudents', getStudentsByTeacher)
 
 module.exports = router
