@@ -60,6 +60,14 @@ function assertQuery(connection, index, sql, args) {
     assert.deepEqual(connection.query.mock.calls[index].arguments, [sql, args])
 }
 
+async function assertInvalidRequest(handler, request, message) {
+    setupConnection()
+    const res = await call(handler, request)
+
+    assertResponse(res, 400, message)
+    assert.equal(activePool.getConnection.mock.callCount(), 0)
+}
+
 test('getGroupsByTeacher returns groups annotated with course details', async () => {
     const connection = setupConnection([
         rows([{ course_id: 8, title: 'Databases', section: 2 }]),
@@ -82,6 +90,7 @@ test('getGroupsByTeacher rejects an invalid teacher ID without querying', async 
     const res = await call(controller.getGroupsByTeacher, { params: { teacherId: '0' } })
 
     assertResponse(res, 400, 'Invalid teacher ID')
+    assert.equal(activePool.getConnection.mock.callCount(), 0)
     assert.equal(connection.query.mock.calls.length, 0)
 })
 
@@ -153,4 +162,28 @@ test('getStudentsByTeacher returns teacher students', async () => {
 
     assertResponse(res, 200, { students })
     assertQuery(connection, 0, 'CALL GetTeacherStudents(?)', ['5'])
+})
+
+test('getStudentInGroup rejects a nonnumeric group ID', async () => {
+    await assertInvalidRequest(controller.getStudentInGroup, { params: { groupId: 'abc' } }, 'A valid group ID is required')
+})
+
+test('addStudentToGroup rejects a missing student ID', async () => {
+    await assertInvalidRequest(controller.addStudentToGroup, { body: { groupId: 4 } }, 'Valid group and student IDs are required')
+})
+
+test('removeStudentFromGroup rejects a string student ID', async () => {
+    await assertInvalidRequest(controller.removeStudentFromGroup, { body: { groupId: 4, studentId: '12' } }, 'Valid group and student IDs are required')
+})
+
+test('removeGroup rejects a string group ID', async () => {
+    await assertInvalidRequest(controller.removeGroup, { body: { groupId: '4' } }, 'A valid group ID is required')
+})
+
+test('getStudentsByTeacher rejects a missing teacher ID', async () => {
+    await assertInvalidRequest(controller.getStudentsByTeacher, { params: {} }, 'A valid teacher ID is required')
+})
+
+test('createGroup rejects a nonstring group name', async () => {
+    await assertInvalidRequest(controller.createGroup, { body: { groupName: 4, courseId: 8, section: 2 } }, 'Group name, course, and section are required')
 })

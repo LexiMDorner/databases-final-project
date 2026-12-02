@@ -28,9 +28,9 @@ function setupConnection(queryResults = []) {
             if (result instanceof Error) throw result
             return result
         }),
-        beginTransaction: mock.fn(async () => {}),
-        commit: mock.fn(async () => {}),
-        rollback: mock.fn(async () => {}),
+        beginTransaction: mock.fn(async () => { }),
+        commit: mock.fn(async () => { }),
+        rollback: mock.fn(async () => { }),
         release: mock.fn()
     }
     activePool = { getConnection: mock.fn(async () => connection) }
@@ -65,6 +65,14 @@ function assertResponse(res, statusCode, body) {
 
 function assertQuery(connection, index, sql, args) {
     assert.deepEqual(connection.query.mock.calls[index].arguments, [sql, args])
+}
+
+async function assertInvalidRequest(handler, request, message) {
+    setupConnection()
+    const res = await call(handler, request)
+
+    assertResponse(res, 400, message)
+    assert.equal(activePool.getConnection.mock.callCount(), 0)
 }
 
 test('assignQuiz assigns the quiz to every course group and commits', async () => {
@@ -226,4 +234,52 @@ test('getQuiz returns quiz questions and choices', async () => {
 
     assertResponse(res, 200, { quiz })
     assertQuery(connection, 0, 'CALL GetQuiz(?)', ['11'])
+})
+
+test('assignQuiz rejects an ID with the wrong type', async () => {
+    await assertInvalidRequest(controller.assignQuiz, { body: { quizId: '11', classId: 8, section: 2 } }, 'Valid quiz, class, and section IDs are required')
+})
+
+test('createQuiz rejects a nonboolean answer correctness value', async () => {
+    await assertInvalidRequest(
+        controller.createQuiz,
+        { body: { quizName: 'Review', questions: [{ questionText: 'Q', choices: [{ answerText: 'A', isCorrect: 'true' }] }] } },
+        'A quiz name and valid questions are required'
+    )
+})
+
+test('getQuizAssignment rejects a nonnumeric quiz ID', async () => {
+    await assertInvalidRequest(controller.getQuizAssignment, { params: { quiz_id: 'bad' } }, 'A valid quiz ID is required')
+})
+
+test('updateQuizQuestion rejects a string question ID', async () => {
+    await assertInvalidRequest(controller.updateQuizQuestion, { body: { quizId: 11, questionId: '21', questionText: 'Question' } }, 'Valid quiz ID, question ID, and question text are required')
+})
+
+test('updateQuizAnswerChoice rejects a nonboolean correctness value', async () => {
+    await assertInvalidRequest(controller.updateQuizAnswerChoice, { body: { answerId: 31, questionId: 21, answerText: 'A', isCorrect: 1 } }, 'Valid answer ID, question ID, answer text, and correctness are required')
+})
+
+test('updateQuizTitle rejects a missing quiz name', async () => {
+    await assertInvalidRequest(controller.updateQuizTitle, { body: { quizId: 11 } }, 'A valid quiz ID and quiz name are required')
+})
+
+test('addQuizQuestion rejects choices with the wrong type', async () => {
+    await assertInvalidRequest(controller.addQuizQuestion, { body: { quizId: 11, question: { questionText: 'Q', choices: 'A' } } }, 'A valid quiz ID and question are required')
+})
+
+test('deleteQuizQuestion rejects a missing question ID', async () => {
+    await assertInvalidRequest(controller.deleteQuizQuestion, { body: { quizId: 11 } }, 'Valid quiz and question IDs are required')
+})
+
+test('deleteQuiz rejects a nonpositive quiz ID', async () => {
+    await assertInvalidRequest(controller.deleteQuiz, { body: { quizId: 0 } }, 'A valid quiz ID is required')
+})
+
+test('getStudentQuiz rejects a malformed student ID', async () => {
+    await assertInvalidRequest(controller.getStudentQuiz, { params: { studentId: '12x' } }, 'A valid student ID is required')
+})
+
+test('getQuiz rejects a missing quiz ID', async () => {
+    await assertInvalidRequest(controller.getQuiz, { params: {} }, 'A valid quiz ID is required')
 })

@@ -6,6 +6,7 @@ import {
     LayoutDashboard,
     Plus,
     Sparkles,
+    Trash2,
     Users
 } from 'lucide-react'
 import { assignQuiz, createQuiz, deleteQuiz, deleteQuizQuestion, getAllQuizzes, getGroupsByTeacher, getQuiz, getQuizAssignments, getStudentQuizAssignments, getStudentsInGroup, addStudentToGroup, removeStudentFromGroup, createGroup, addQuizQuestion, updateQuizAnswerChoice, updateQuizQuestion, updateQuizTitle } from './api.js'
@@ -668,8 +669,8 @@ function App() {
                     <Route path="/teacher/groups" element={<GroupsPage groups={groups} loading={groupLoading} error={groupLoadError} onCreateGroup={() => setModal({ type: 'createGroup' })} onMoveStudent={handleMoveStudent} />} />
                     <Route path="/teacher/quizzes" element={<QuizzesPage quizzes={quizzes} quizLoading={quizLoading} quizLoadError={quizLoadError} onCreate={() => setModal({ type: 'create' })} onEdit={quiz => setModal({ type: 'edit', quiz })} onAssign={quiz => setModal({ type: 'assign', quiz })} onView={quiz => navigate(`/teacher/quizzes/${quiz.quizId}`)} onDelete={handleDeleteQuiz} />} />
                     <Route path="/teacher/quizzes/:quizId" element={<QuizDetailsPage quizzes={quizzes} loading={quizLoading} onAssign={quiz => setModal({ type: 'assign', quiz })} />} />
-                    <Route path="/teacher/scores" element={<ScoresPage classAverages={classAverages} studentScores={studentScores} studentAverageScores={studentAverageScores} loading={scoreLoading} error={scoreError} onSelectGroup={name => navigate(`/teacher/scores/groups/${encodeURIComponent(name)}`)} />} />
-                    <Route path="/teacher/scores/groups/:groupName" element={<ScoreGroupRoute classAverages={classAverages} studentScores={studentScores} studentAverageScores={studentAverageScores} loading={scoreLoading} error={scoreError} />} />
+                    <Route path="/teacher/scores" element={<ScoresPage classAverages={classAverages} studentScores={studentScores} studentAverageScores={studentAverageScores} loading={scoreLoading} error={scoreError} onSelectGroup={groupId => navigate(`/teacher/scores/groups/${encodeURIComponent(groupId)}`)} />} />
+                    <Route path="/teacher/scores/groups/:groupId" element={<ScoreGroupRoute classAverages={classAverages} studentScores={studentScores} studentAverageScores={studentAverageScores} loading={scoreLoading} error={scoreError} />} />
                     <Route path="/student" element={<Navigate to="/student/quizzes" replace />} />
                     <Route path="/student/quizzes" element={<StudentHomePage assignments={studentAssignments} loading={studentAssignmentsLoading} error={studentAssignmentsError} completed={completed} onStart={startQuiz} />} />
                     <Route path="/student/quizzes/demo" element={<StudentQuizPage quiz={activeStudentQuiz} questionIndex={questionIndex} score={score} onAnswer={chooseAnswer} onNext={nextQuestion} />} />
@@ -688,9 +689,9 @@ function App() {
 }
 
 function ScoreGroupRoute(props) {
-    const { groupName } = useParams()
+    const { groupId } = useParams()
     const navigate = useNavigate()
-    return <ScoresPage {...props} selectedGroupName={groupName} onBack={() => navigate('/teacher/scores')} />
+    return <ScoresPage {...props} selectedGroupId={groupId} onBack={() => navigate('/teacher/scores')} />
 }
 
 export default App

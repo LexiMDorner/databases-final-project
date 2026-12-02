@@ -1,12 +1,17 @@
 const { getPool } = require('./db')
+const { isPositiveInteger, isPositiveIntegerParam, isNonEmptyString, isValidQuestion } = require('./inputValidation')
 
 async function assignQuiz(req, res) {
-    const quizId = req.body.quizId
-    const classId = req.body.classId
-    const section = req.body.section
+    const quizId = req.body?.quizId
+    const classId = req.body?.classId
+    const section = req.body?.section
     let conn
     let groups
     let error
+
+    if (!isPositiveInteger(quizId) || !isPositiveInteger(classId) || !isPositiveInteger(section)) {
+        return res.status(400).json('Valid quiz, class, and section IDs are required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -54,12 +59,16 @@ questions: [
 ]
 */
 async function createQuiz(req, res) {
-    const quizName = req.body.quizName
-    const questions = req.body.questions
+    const quizName = req.body?.quizName
+    const questions = req.body?.questions
 
     let conn
     let error
     let quizId
+
+    if (!isNonEmptyString(quizName) || !Array.isArray(questions) || !questions.every(isValidQuestion)) {
+        return res.status(400).json('A quiz name and valid questions are required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -124,9 +133,12 @@ async function getAllQuizzes(req, res) {
 async function getQuizAssignment(req, res) {
     let conn
     let error
-    let quizId = req.params.quiz_id
+    let quizId = req.params?.quiz_id
     let sections
 
+    if (!isPositiveIntegerParam(quizId)) {
+        return res.status(400).json('A valid quiz ID is required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -153,10 +165,13 @@ async function getQuizAssignment(req, res) {
 async function updateQuizQuestion(req, res) {
     let conn
     let error
-    let quizId = req.body.quizId
-    let questionId = req.body.questionId
-    let questionText = req.body.questionText
+    let quizId = req.body?.quizId
+    let questionId = req.body?.questionId
+    let questionText = req.body?.questionText
 
+    if (!isPositiveInteger(quizId) || !isPositiveInteger(questionId) || !isNonEmptyString(questionText)) {
+        return res.status(400).json('Valid quiz ID, question ID, and question text are required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -184,10 +199,14 @@ async function updateQuizQuestion(req, res) {
 async function updateQuizAnswerChoice(req, res) {
     let conn
     let error
-    let answerId = req.body.answerId
-    let questionId = req.body.questionId
-    let answerText = req.body.answerText
-    let isCorrect = req.body.isCorrect
+    let answerId = req.body?.answerId
+    let questionId = req.body?.questionId
+    let answerText = req.body?.answerText
+    let isCorrect = req.body?.isCorrect
+
+    if (!isPositiveInteger(answerId) || !isPositiveInteger(questionId) || !isNonEmptyString(answerText) || typeof isCorrect !== 'boolean') {
+        return res.status(400).json('Valid answer ID, question ID, answer text, and correctness are required')
+    }
 
     console.log(answerId)
     console.log(questionId)
@@ -220,9 +239,12 @@ async function updateQuizAnswerChoice(req, res) {
 async function updateQuizTitle(req, res) {
     let conn
     let error
-    let quizId = req.body.quizId
-    let quizName = req.body.quizName
+    let quizId = req.body?.quizId
+    let quizName = req.body?.quizName
 
+    if (!isPositiveInteger(quizId) || !isNonEmptyString(quizName)) {
+        return res.status(400).json('A valid quiz ID and quiz name are required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -249,13 +271,17 @@ async function updateQuizTitle(req, res) {
 }
 
 async function addQuizQuestion(req, res) {
-    const quizId = req.body.quizId
-    const question = req.body.question
+    const quizId = req.body?.quizId
+    const question = req.body?.question
 
     let conn
     let error
     let questionId
     let choiceIds
+
+    if (!isPositiveInteger(quizId) || !isValidQuestion(question)) {
+        return res.status(400).json('A valid quiz ID and question are required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -294,9 +320,12 @@ async function addQuizQuestion(req, res) {
 async function deleteQuizQuestion(req, res) {
     let conn
     let error
-    let quizId = req.body.quizId
-    let questionId = req.body.questionId
+    let quizId = req.body?.quizId
+    let questionId = req.body?.questionId
 
+    if (!isPositiveInteger(quizId) || !isPositiveInteger(questionId)) {
+        return res.status(400).json('Valid quiz and question IDs are required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -320,8 +349,11 @@ async function deleteQuizQuestion(req, res) {
 async function deleteQuiz(req, res) {
     let conn
     let error
-    let quizId = req.body.quizId
+    let quizId = req.body?.quizId
 
+    if (!isPositiveInteger(quizId)) {
+        return res.status(400).json('A valid quiz ID is required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -346,9 +378,12 @@ async function deleteQuiz(req, res) {
 async function getStudentQuiz(req, res) {
     let conn
     let error
-    const studentId = req.params.studentId
+    const studentId = req.params?.studentId
     let quizzes
 
+    if (!isPositiveIntegerParam(studentId)) {
+        return res.status(400).json('A valid student ID is required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -375,9 +410,12 @@ async function getStudentQuiz(req, res) {
 async function getQuiz(req, res) {
     let conn
     let error
-    const quizId = req.params.quizId
+    const quizId = req.params?.quizId
     let quiz
 
+    if (!isPositiveIntegerParam(quizId)) {
+        return res.status(400).json('A valid quiz ID is required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()

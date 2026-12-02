@@ -1,4 +1,5 @@
 const { getPool } = require('./db')
+const { isPositiveInteger, isPositiveIntegerParam, isPositiveIntegerInput } = require('./inputValidation')
 
 async function getGroupsByTeacher(req, res) {
     let conn
@@ -43,7 +44,12 @@ async function getStudentInGroup(req, res) {
     let conn
     let students
     let error
-    const groupId = Number(req.params.groupId)
+    const rawGroupId = req.params?.groupId
+    const groupId = Number(rawGroupId)
+
+    if (!isPositiveIntegerParam(rawGroupId)) {
+        return res.status(400).json('A valid group ID is required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -66,8 +72,12 @@ async function getStudentInGroup(req, res) {
 async function addStudentToGroup(req, res) {
     let conn
     let error
-    const groupId = req.body.groupId
-    const studentId = req.body.studentId
+    const groupId = req.body?.groupId
+    const studentId = req.body?.studentId
+
+    if (!isPositiveInteger(groupId) || !isPositiveInteger(studentId)) {
+        return res.status(400).json('Valid group and student IDs are required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -93,8 +103,12 @@ async function addStudentToGroup(req, res) {
 async function removeStudentFromGroup(req, res) {
     let conn
     let error
-    const groupId = req.body.groupId
-    const studentId = req.body.studentId
+    const groupId = req.body?.groupId
+    const studentId = req.body?.studentId
+
+    if (!isPositiveInteger(groupId) || !isPositiveInteger(studentId)) {
+        return res.status(400).json('Valid group and student IDs are required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -120,7 +134,11 @@ async function removeStudentFromGroup(req, res) {
 async function removeGroup(req, res) {
     let conn
     let error
-    const groupId = req.body.groupId
+    const groupId = req.body?.groupId
+
+    if (!isPositiveInteger(groupId)) {
+        return res.status(400).json('A valid group ID is required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()
@@ -145,11 +163,13 @@ async function removeGroup(req, res) {
 
 async function createGroup(req, res) {
     let conn
-    const groupName = typeof req.body.groupName === 'string' ? req.body.groupName.trim() : ''
-    const courseId = Number(req.body.courseId)
-    const section = Number(req.body.section)
+    const groupName = typeof req.body?.groupName === 'string' ? req.body.groupName.trim() : ''
+    const rawCourseId = req.body?.courseId
+    const rawSection = req.body?.section
+    const courseId = Number(rawCourseId)
+    const section = Number(rawSection)
 
-    if (!groupName || groupName.length > 100 || !Number.isInteger(courseId) || courseId < 1 || !Number.isInteger(section) || section < 1) {
+    if (!groupName || groupName.length > 100 || !isPositiveIntegerInput(rawCourseId) || !isPositiveIntegerInput(rawSection)) {
         return res.status(400).json('Group name, course, and section are required')
     }
 
@@ -169,7 +189,11 @@ async function getStudentsByTeacher(req, res) {
     let conn
     let students
     let error
-    const teacherId = req.params.teacherId
+    const teacherId = req.params?.teacherId
+
+    if (!isPositiveIntegerParam(teacherId)) {
+        return res.status(400).json('A valid teacher ID is required')
+    }
 
     try {
         conn = await (await getPool()).getConnection()

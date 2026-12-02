@@ -173,19 +173,24 @@ export function QuizDetailsPage({ quizzes, loading, onAssign }) {
     </div>
 }
 
-export function ScoresPage({ classAverages, studentScores, studentAverageScores, loading, error, selectedGroupName = '', onSelectGroup, onBack }) {
+export function ScoresPage({ classAverages, studentScores, studentAverageScores, loading, error, selectedGroupId = '', onSelectGroup, onBack }) {
     const completedScores = studentScores.filter(score => score.score !== null && score.score !== undefined)
     const quizNames = [...new Set(completedScores.map(score => score.quiz_name))]
-    const selectedGroupScores = completedScores.filter(score => score.group_name === selectedGroupName)
+    const selectedGroupScores = completedScores.filter(score => String(score.group_id) === String(selectedGroupId))
 
     if (loading || error) {
         return <div className="content-wrap"><PageHeading eyebrow="Results" title="Scores" description="Review quiz performance across courses and groups." /><p className="empty-row">{loading ? 'Loading scores…' : error}</p></div>
     }
 
-    if (selectedGroupName) {
+    if (selectedGroupId) {
+        const selectedGroup = selectedGroupScores[0]
+        const selectedGroupName = selectedGroup?.group_name || 'Group'
+        const selectedGroupLabel = selectedGroup
+            ? `${selectedGroup.course_title || 'Course'} · Section ${selectedGroup.section} · ${selectedGroupName}`
+            : 'Group'
         const quizResults = [...new Set(selectedGroupScores.map(score => score.quiz_name))]
         return <div className="content-wrap">
-            <PageHeading eyebrow="Group results" title={selectedGroupName} description="Scores for quizzes completed by this group." action={<Button onClick={onBack}><ArrowLeft size={15} /> All scores</Button>} />
+            <PageHeading eyebrow="Group results" title={selectedGroupLabel} description="Scores for quizzes completed by this group." action={<Button onClick={onBack}><ArrowLeft size={15} /> All scores</Button>} />
             {quizResults.length ? quizResults.map(quizName => {
                 const scoresForQuiz = selectedGroupScores.filter(score => score.quiz_name === quizName)
                 const classAverage = classAverages.find(average => average.title && scoresForQuiz[0]?.section === average.section)
@@ -213,7 +218,7 @@ export function ScoresPage({ classAverages, studentScores, studentAverageScores,
             <div className="score-header score-overview-header"><span>Quiz</span><span>Class average</span><span>Groups completed</span></div>
             {quizNames.length ? quizNames.map(quizName => {
                 const quizScores = completedScores.filter(score => score.quiz_name === quizName)
-                const completedGroups = [...new Set(quizScores.map(score => score.group_name))]
+                const completedGroups = [...new Map(quizScores.map(score => [String(score.group_id), score])).values()]
                 const quizSections = [...new Set(quizScores.map(score => score.section))]
                 const matchingAverages = classAverages.filter(average => quizSections.includes(average.section))
                 const classAverage = matchingAverages.length
@@ -227,12 +232,14 @@ export function ScoresPage({ classAverages, studentScores, studentAverageScores,
         </div>
         <SectionTitle title="Groups" description="Choose a group to drill into its quiz results." />
         <div className="group-list">
-            {[...new Set(completedScores.map(score => score.group_name))].map((groupName, index) => {
-                const groupScores = completedScores.filter(score => score.group_name === groupName)
+            {[...new Map(completedScores.map(score => [String(score.group_id), score])).values()].map((group, index) => {
+                const groupId = String(group.group_id)
+                const groupScores = completedScores.filter(score => String(score.group_id) === groupId)
                 const completedQuizzes = [...new Set(groupScores.map(score => score.quiz_name))]
-                return <button className="group-line score-group-line" key={groupName} onClick={() => onSelectGroup(groupName)}>
-                    <span className={`group-mark shade-${index % 3}`}>{groupName.slice(-1)}</span>
-                    <span className="group-line-copy"><strong>{groupName}</strong><small>{completedQuizzes.length} quiz{completedQuizzes.length === 1 ? '' : 'zes'} completed</small></span>
+                const groupLabel = `${group.course_title || 'Course'} · Section ${group.section} · ${group.group_name}`
+                return <button className="group-line score-group-line" key={groupId} onClick={() => onSelectGroup(groupId)}>
+                    <span className={`group-mark shade-${index % 3}`}>{group.group_name.slice(-1)}</span>
+                    <span className="group-line-copy"><strong>{groupLabel}</strong><small>{completedQuizzes.length} quiz{completedQuizzes.length === 1 ? '' : 'zes'} completed</small></span>
                     <ArrowRight size={15} className="subtle-arrow" />
                 </button>
             })}
